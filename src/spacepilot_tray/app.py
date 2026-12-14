@@ -81,14 +81,14 @@ class App:
             if any(self.axis_map[i] in changed for i in range(lo, lo + 3)):
                 self.server.push_report(axes_report(out_rid, out[lo:lo + 3]))
 
-    def toggle_zoom_by_lift(self):
+    def toggle_top_view(self):
         try:
             cfg = cfgmod.load()
-            cfgmod.set_zoom_by_lift(cfg, not cfgmod.zoom_by_lift(cfg))
+            cfgmod.set_top_view(cfg, not cfgmod.top_view(cfg))
             cfgmod.save(cfg)
             self.cfg = cfg
             self._apply_cfg()
-            log.info("Zoom per Heben/Senken: %s", cfgmod.zoom_by_lift(cfg))
+            log.info("Draufsicht-Modus: %s", cfgmod.top_view(cfg))
         except Exception as e:
             log.error("Umschalten fehlgeschlagen: %s", e)
             winutil.message_box("Umschalten fehlgeschlagen:\n%s" % e, error=True)

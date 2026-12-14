@@ -30,7 +30,7 @@ Ohne EXE (mit Python ≥ 3.9): `pip install -r requirements.txt` und `pythonw Sp
 |---|---|
 | Status | SpacePilot verbunden? Host (usbip/3DxWare) verbunden? |
 | Neu verbinden | usbip detach + attach |
-| Zoom per Heben/Senken | tauscht y und z: Heben/Senken zoomt, vor/zurück verschiebt senkrecht (wird gespeichert) |
+| Draufsicht-Modus | Kappe wie eine Draufsicht benutzen: Heben/Senken zoomt, vor/zurück verschiebt senkrecht, Drehen dreht um die Blickachse, seitlich Kippen um die Senkrechte (wird gespeichert) |
 | Konfiguration öffnen / neu laden | `%APPDATA%\SpacePilotTray\config.json` |
 | Protokoll öffnen | `%APPDATA%\SpacePilotTray\log.txt` |
 | Mit Windows starten | Eintrag unter `HKCU\...\Run` |
@@ -41,7 +41,9 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
 
 - `axis_map`: Achszuordnung. Ausgang i (x, y, z, rx, ry, rz) bekommt SP1-Achse `axis_map[i]`
   (0 = x links/rechts, 1 = y vor/zurück, 2 = z heben/senken, 3–5 = Rotationen).
-  `[0, 2, 1, 3, 4, 5]` entspricht „Zoom per Heben/Senken“ im Tray-Menü.
+  `[0, 2, 1, 3, 5, 4]` (mit `axis_sign[4] = -1`) entspricht dem „Draufsicht-Modus“ im Tray-Menü.
+  Standard (`[0, 1, 2, 3, 4, 5]`) ist das Verhalten einer echten SpaceMouse: 3DxWare bezieht alles auf den Bildschirm,
+  Drehen der Kappe dreht um die senkrechte Bildschirmachse.
 - `axis_sign`: Vorzeichen für x, y, z, rx, ry, rz (`-1` dreht eine Achse um – global für alle Programme;
   pro Programm besser in den 3DxWare-Einstellungen)
 - `axis_scale`: Skalierung (SP1 liefert ca. ±500)

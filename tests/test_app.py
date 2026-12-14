@@ -66,19 +66,22 @@ def test_axis_sign_applied(tmp_path, monkeypatch):
     assert len(sent) == 2                       # Identität: je Eingang genau ein Report
 
 
-def test_zoom_by_lift_swaps_y_and_z(tmp_path, monkeypatch):
+def test_top_view_swaps_translation_and_rotation(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
     args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
     a = appmod.App(args)
-    a.toggle_zoom_by_lift()
-    assert c.zoom_by_lift(c.load())             # dauerhaft gespeichert
+    a.toggle_top_view()
+    assert c.top_view(c.load())                 # dauerhaft gespeichert
     sent = []
     a.server.push_report = sent.append
     a._on_axes(1, (100, -200, 300))             # SP1: rechts, nach vorn, runterdrücken
     assert struct.unpack("<B3h", sent[-1]) == (1, 100, 300, -200)
-    a.toggle_zoom_by_lift()
-    assert not c.zoom_by_lift(c.load())
+    sent.clear()
+    a._on_axes(2, (10, 20, 30))                 # SP1: kippen vor, kippen links, drehen im Uhrzeigersinn
+    assert struct.unpack("<B3h", sent[-1]) == (2, 10, -30, 20)
+    a.toggle_top_view()
+    assert not c.top_view(c.load())
 
 
 def test_tray_icon_builds():

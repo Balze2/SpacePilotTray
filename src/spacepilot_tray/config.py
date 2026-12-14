@@ -27,7 +27,7 @@ DEFAULTS = {
     "_hinweis": "Aenderungen werden ueber das Tray-Menue 'Konfiguration neu laden' aktiv.",
     # Achszuordnung: Ausgang i (x, y, z, rx, ry, rz der SpaceMouse) bekommt SP1-Achse axis_map[i]
     #   0=x (links/rechts) 1=y (vor/zurueck) 2=z (heben/senken) 3=rx 4=ry 5=rz
-    #   [0, 2, 1, 3, 4, 5] = Zoom per Heben/Senken, vor/zurueck verschiebt senkrecht
+    #   [0, 2, 1, 3, 5, 4] = Draufsicht-Modus (Tray-Menue): Heben/Senken zoomt, Drehen dreht um die Blickachse
     "axis_map": [0, 1, 2, 3, 4, 5],
     # Vorzeichen je Ausgangsachse: x, y, z, rx, ry, rz (-1 = umkehren)
     "axis_sign": [1, 1, 1, 1, 1, 1],
@@ -127,7 +127,10 @@ def load(path=None):
                 raise ConfigError("config.json ist kein gültiges JSON: %s" % e)
     else:
         save(DEFAULTS, path)
-    return validate(_merge(DEFAULTS, user))
+    cfg = validate(_merge(DEFAULTS, user))
+    if migrate(cfg):
+        save(cfg, path)
+    return cfg
 
 
 def save(cfg, path=None):
@@ -139,17 +142,36 @@ def save(cfg, path=None):
     os.replace(tmp, path)
 
 
-ZOOM_LIFT_MAP = [0, 2, 1]
+# Draufsicht-Modus: die Kappe wird wie eine Draufsicht auf den Tisch benutzt.
+#   Translation: y <-> z (Heben/Senken zoomt, vor/zurück verschiebt senkrecht)
+#   Rotation:   ry <-> rz (Drehen der Kappe dreht um die Blickachse, seitlich Kippen um die Senkrechte)
+TOP_VIEW_MAP = [0, 2, 1, 3, 5, 4]
+TOP_VIEW_SIGN_RY = -1          # Kappe im Uhrzeigersinn drehen -> Modell dreht im Uhrzeigersinn
+LEGACY_ZOOM_LIFT_MAP = [0, 2, 1, 3, 4, 5]   # Version 0.2.0 tauschte nur die Translation
 
 
-def zoom_by_lift(cfg):
-    """True, wenn Heben/Senken zoomt (y und z der Translation getauscht)."""
-    return list(cfg["axis_map"][:3]) == ZOOM_LIFT_MAP
+def top_view(cfg):
+    return list(cfg["axis_map"]) == TOP_VIEW_MAP
 
 
-def set_zoom_by_lift(cfg, enabled):
-    cfg["axis_map"] = (ZOOM_LIFT_MAP if enabled else [0, 1, 2]) + list(cfg["axis_map"][3:])
+def set_top_view(cfg, enabled):
+    sign = list(cfg["axis_sign"])
+    if enabled:
+        cfg["axis_map"] = list(TOP_VIEW_MAP)
+        sign[4] = TOP_VIEW_SIGN_RY
+    else:
+        cfg["axis_map"] = [0, 1, 2, 3, 4, 5]
+        sign[4] = 1
+    cfg["axis_sign"] = sign
     return cfg
+
+
+def migrate(cfg):
+    """Ältere Einstellungen auf den aktuellen Stand bringen. Gibt True zurück, wenn geändert."""
+    if list(cfg["axis_map"]) == LEGACY_ZOOM_LIFT_MAP:
+        set_top_view(cfg, True)
+        return True
+    return False
 
 
 def map_axes(raw6, axis_map, axis_sign, scale=1.0):

@@ -60,13 +60,24 @@ def test_axis_map_validation(tmp_path):
         c.load(str(p))
 
 
-def test_zoom_by_lift_toggle():
+def test_top_view_toggle():
     cfg = copy.deepcopy(c.DEFAULTS)
-    assert not c.zoom_by_lift(cfg)
-    c.set_zoom_by_lift(cfg, True)
-    assert cfg["axis_map"] == [0, 2, 1, 3, 4, 5] and c.zoom_by_lift(cfg)
-    c.set_zoom_by_lift(cfg, False)
+    cfg["axis_sign"] = [-1, 1, 1, 1, 1, 1]           # eigene Translations-Vorzeichen bleiben erhalten
+    assert not c.top_view(cfg)
+    c.set_top_view(cfg, True)
+    assert cfg["axis_map"] == [0, 2, 1, 3, 5, 4] and c.top_view(cfg)
+    assert cfg["axis_sign"] == [-1, 1, 1, 1, -1, 1]
+    c.set_top_view(cfg, False)
     assert cfg["axis_map"] == [0, 1, 2, 3, 4, 5]
+    assert cfg["axis_sign"] == [-1, 1, 1, 1, 1, 1]
+
+
+def test_legacy_zoom_lift_is_migrated(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"axis_map": [0, 2, 1, 3, 4, 5]}), encoding="utf-8")
+    cfg = c.load(str(p))
+    assert c.top_view(cfg)
+    assert json.loads(p.read_text(encoding="utf-8"))["axis_map"] == [0, 2, 1, 3, 5, 4]
 
 
 def test_map_axes():
