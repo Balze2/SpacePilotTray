@@ -55,3 +55,8 @@ def test_image_roundtrip():
 def test_long_text_is_truncated():
     img = lcd.render_labels("X" * 200, ["sehr langer Befehlsname " * 3] * 6, "3x2")
     assert img.size == (240, 64)
+
+
+def test_pairs_layout():
+    img = lcd.render_labels("FreeCAD", ["New", "Open", "Save", "Prefs", "Roll", "Undo"], "pairs")
+    assert img.size == (240, 64)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 – 2026-12-14
+- New LCD layout `"pairs"` (1/2 left, 3/4 middle, 5/6 right – matching the keys below the display)
+- Real photos in the README
+
 ## 0.4.0 – 2026-12-14
 - Button 5 → SpaceMouse Pro "Roll" (3DxWare only evaluates the Pro's 15 physical buttons)
 - Dom (dominant axis) and +/− (sensitivity, 25–300 %) handled by the app, with short LCD feedback

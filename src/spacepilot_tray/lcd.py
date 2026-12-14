@@ -160,8 +160,9 @@ def render_status(title, line1="", line2=""):
 def render_labels(app_title, labels, layout="2x3"):
     """Kopfzeile mit Programmname (invertiert) + Beschriftung der Tasten 1-6.
 
-    layout "2x3": links 1-3, rechts 4-6 (je drei Zeilen)
-    layout "3x2": oben 1-3, unten 4-6 (je drei Spalten)
+    layout "2x3":   links 1-3, rechts 4-6 (je drei Zeilen)
+    layout "3x2":   oben 1-3, unten 4-6 (je drei Spalten)
+    layout "pairs": drei Spalten wie die Tasten unter dem Display: 1/2 links, 3/4 Mitte, 5/6 rechts
     """
     labels = (list(labels) + [""] * 6)[:6]
     img, d = _canvas()
@@ -172,6 +173,9 @@ def render_labels(app_title, labels, layout="2x3"):
     if layout == "3x2":
         cols, rows = 3, 2
         order = [(i % 3, i // 3) for i in range(6)]
+    elif layout == "pairs":
+        cols, rows = 3, 2
+        order = [(i // 2, i % 2) for i in range(6)]
     else:
         cols, rows = 2, 3
         order = [(i // 3, i % 3) for i in range(6)]

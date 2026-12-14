@@ -9,7 +9,9 @@ including its LCD, LED ring and all 21 buttons.**
 > See [How this project was made](#how-this-project-was-made).
 
 <p align="center">
-  <img src="docs/img/lcd-freecad.png" alt="SpacePilot LCD showing the FreeCAD button assignments" width="560">
+  <img src="docs/img/photo-freecad.jpg" alt="SpacePilot SP1 with the FreeCAD button labels on its LCD" width="400">
+  <img src="docs/img/photo-status.jpg" alt="SpacePilot SP1 LCD showing the connection status" width="400"><br>
+  <sub>Left: labels for FreeCAD, imported from 3DxWare. Right: status while connecting.</sub>
 </p>
 
 3Dconnexion dropped the original SpacePilot in 3DxWare 10.5. Newer applications (FreeCAD 1.x, Onshape,

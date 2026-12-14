@@ -6,7 +6,9 @@
 > Siehe [Wie dieses Projekt entstanden ist](#wie-dieses-projekt-entstanden-ist).
 
 <p align="center">
-  <img src="docs/img/lcd-freecad.png" alt="SpacePilot-Display mit der FreeCAD-Tastenbelegung" width="560">
+  <img src="docs/img/photo-freecad.jpg" alt="SpacePilot SP1 mit der FreeCAD-Tastenbelegung im Display" width="400">
+  <img src="docs/img/photo-status.jpg" alt="SpacePilot SP1 mit Verbindungsstatus im Display" width="400"><br>
+  <sub>Links: Belegung für FreeCAD, aus 3DxWare übernommen. Rechts: Status beim Verbinden.</sub>
 </p>
 
 Macht eine alte **3Dconnexion SpacePilot (SP1, 046d:c625)** unter Windows 10/11 mit dem
@@ -83,7 +85,8 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
   `"default"` für alle anderen. Nicht leere Einträge überschreiben die importierte Beschriftung.
   Die Beschriftung ist nur Anzeige – die Funktion legst du in 3DxWare fest.
 - `app_names`: Anzeigename je Prozess für die Kopfzeile
-- `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6) oder `"3x2"` (oben 1–3, unten 4–6)
+- `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6), `"3x2"` (oben 1–3, unten 4–6) oder `"pairs"`
+  (1/2 links, 3/4 Mitte, 5/6 rechts – passend zur Lage der Tasten unter dem Display, dafür schmalere Spalten)
 - `usbip`: Pfad zu `usbip.exe` (leer = automatisch), Port, busid, `auto_attach`
 
 Beispiel:
