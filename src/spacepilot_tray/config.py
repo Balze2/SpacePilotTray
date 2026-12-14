@@ -44,11 +44,13 @@ DEFAULTS = {
     "lcd": {
         "enabled": True,
         "show_labels": True,          # Tastenbeschriftung des aktiven Programms anzeigen
+        "import_3dxware": True,       # Beschriftung aus der 3DxWare-Belegung übernehmen
         "layout": "2x3",              # "2x3": links 1-3 / rechts 4-6, "3x2": oben 1-3 / unten 4-6
     },
     # LED-Ring folgt dem LED-Befehl des 3Dconnexion-Treibers
     "led_follow_driver": True,
-    # Beschriftung der Tasten 1-6 je Programm (Prozessname, klein geschrieben)
+    # Eigene Beschriftung der Tasten 1-6 je Programm (Prozessname, klein geschrieben).
+    # Nicht leere Einträge überschreiben die aus 3DxWare importierte Beschriftung.
     "labels": {
         "default": ["", "", "", "", "", ""],
         "freecad.exe": ["", "", "", "", "", ""],

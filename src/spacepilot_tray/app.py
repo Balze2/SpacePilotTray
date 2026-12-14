@@ -49,6 +49,7 @@ class App:
         self.server = UsbipServer(u["host"], u["port"], u["busid"],
                                   on_led=self._on_led, on_attached=self._on_attached,
                                   on_detached=self._on_detached)
+        self.dx = None                     # 3DxWare-Belegungen (wird im Hintergrund geladen)
         cls = FakeSpacePilot if args.fake else SpacePilot
         self.sp = cls(self._on_axes, self._on_buttons, self._on_device)
 
@@ -171,14 +172,40 @@ class App:
                 img = lcd.render_status("SpaceMouse Pro (Emu)", "Host: " + self.host_state,
                                         "SpacePilot Tray " + __version__)
             elif self.cfg["lcd"]["show_labels"]:
-                exe = self.current_exe or ""
-                names = self.cfg["app_names"]
-                title = names.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe) or "SpacePilot"
-                labels = self.cfg["labels"].get(exe) or self.cfg["labels"].get("default", [])
+                title, labels = self.labels_for(self.current_exe or "")
                 img = lcd.render_labels(title, labels, self.cfg["lcd"]["layout"])
             else:
                 img = lcd.render_status("SpaceMouse Pro (Emu)", "aktiv", "")
             self.sp.show(img)
+
+    def labels_for(self, exe):
+        """(Kopfzeile, [6 Beschriftungen]): eigene Einträge vor importierten 3DxWare-Belegungen."""
+        dx_name, dx_labels = None, [""] * 6
+        if self.dx is not None and self.cfg["lcd"].get("import_3dxware", True):
+            try:
+                dx_name, dx_labels = self.dx.labels_1_to_6(exe or None)
+            except Exception:
+                log.exception("3DxWare-Belegung nicht lesbar")
+        own = self.cfg["labels"].get(exe) or self.cfg["labels"].get("default") or []
+        own = (list(own) + [""] * 6)[:6]
+        labels = [o if o else d for o, d in zip(own, dx_labels)]
+        title = (self.cfg["app_names"].get(exe) or dx_name
+                 or (exe[:-4] if exe.endswith(".exe") else exe) or "SpacePilot")
+        return title, labels
+
+    def _load_dxcfg(self):
+        if not self.cfg["lcd"].get("import_3dxware", True):
+            return
+        try:
+            from .dxcfg import DxConfig
+            dx = DxConfig()
+            if dx.available:
+                self.dx = dx
+                self.update_display()
+            else:
+                log.info("3DxWare-Konfiguration nicht gefunden (%s)", dx.install_dir)
+        except Exception:
+            log.exception("3DxWare-Konfiguration konnte nicht geladen werden")
 
     def _foreground_loop(self):
         own = os.path.basename(sys.executable).lower()
@@ -230,7 +257,8 @@ class App:
             raise SystemExit(1)
         self.sp.start()
         self.update_display()
-        for name, fn in (("attach", self._attach_loop), ("foreground", self._foreground_loop)):
+        for name, fn in (("attach", self._attach_loop), ("foreground", self._foreground_loop),
+                         ("dxcfg", self._load_dxcfg)):
             threading.Thread(target=fn, name=name, daemon=True).start()
         log.info("SpacePilot Tray %s gestartet", __version__)
 
