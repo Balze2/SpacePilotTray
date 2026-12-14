@@ -47,6 +47,7 @@ def test_app_fake_end_to_end(tmp_path, monkeypatch):
         assert a.sp._lcd_target is not None
     finally:
         a.quit()
+    assert a._done.wait(10), "Beenden hat zu lange gedauert"
     assert a.quitting
 
 
@@ -99,3 +100,26 @@ def test_tray_menu_builds(tmp_path, monkeypatch):
     a.icon = icon
     a.refresh_tray()
     assert "SpacePilot" in icon.title
+
+
+def test_quit_returns_immediately_and_finishes(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    (tmp_path / c.APP_NAME).mkdir(exist_ok=True)
+    (tmp_path / c.APP_NAME / "config.json").write_text(json.dumps({"usbip": {"port": 0}}), encoding="utf-8")
+    args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
+    a = appmod.App(args)
+    a.start()
+
+    class FakeIcon:
+        stopped = False
+        def stop(self):
+            FakeIcon.stopped = True
+    a.icon = FakeIcon()
+    a.refresh_tray = lambda: None
+    t0 = time.time()
+    a.quit()
+    assert time.time() - t0 < 0.5            # Menü-Callback blockiert nicht
+    assert a._done.wait(10)
+    assert FakeIcon.stopped
+    a.quit()                                  # zweimal beenden ist harmlos

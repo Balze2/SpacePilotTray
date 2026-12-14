@@ -44,6 +44,7 @@ class App:
         self.icon = None
         self._attach_now = threading.Event()
         self._display_lock = threading.Lock()
+        self._done = threading.Event()
         u = self.cfg["usbip"]
         self.server = UsbipServer(u["host"], u["port"], u["busid"],
                                   on_led=self._on_led, on_attached=self._on_attached,
@@ -234,23 +235,49 @@ class App:
         log.info("SpacePilot Tray %s gestartet", __version__)
 
     def quit(self):
+        """Aufräumen in einem eigenen Thread, damit das Tray-Menü nicht blockiert."""
         if self.quitting:
             return
         self.quitting = True
+        threading.Thread(target=self._shutdown, name="shutdown", daemon=True).start()
+
+    def _shutdown(self):
         log.info("Beende ...")
-        if self.server.attached and not self.args.no_attach:
-            exe = usbip_client.find_usbip(self.cfg["usbip"].get("exe", ""))
-            if self.usbip_port is not None:
-                usbip_client.detach(exe, self.usbip_port)
-            else:
-                log.info("usbip-Port unbekannt - Gerät bleibt bis zum Neustart angehängt")
-        self.server.stop()
-        if self.cfg["lcd"]["enabled"]:
-            self.sp.show_now(lcd.render_status("SpacePilot SP1", "Emulation beendet", ""))
-        self.sp.set_led(False)
-        self.sp.stop()
-        if self.icon is not None:
-            self.icon.stop()
+        # Notbremse: falls irgendetwas hängen bleibt, Prozess nach 10 s hart beenden
+        t = threading.Timer(10.0, _hard_exit, args=(2,))
+        t.daemon = True
+        t.start()
+        try:
+            if self.server.attached and not self.args.no_attach:
+                exe = usbip_client.find_usbip(self.cfg["usbip"].get("exe", ""))
+                if self.usbip_port is not None:
+                    usbip_client.detach(exe, self.usbip_port)
+                else:
+                    log.info("usbip-Port unbekannt - Gerät bleibt bis zum Neustart angehängt")
+            self.server.stop()
+            if self.cfg["lcd"]["enabled"]:
+                self.sp.show_now(lcd.render_status("SpacePilot SP1", "Emulation beendet", ""), timeout=4.0)
+            self.sp.set_led(False)
+            self.sp.stop(timeout=1.0)
+        except Exception:
+            log.exception("Fehler beim Beenden")
+        finally:
+            t.cancel()
+            log.info("Beendet.")
+            self._done.set()
+            if self.icon is not None:
+                try:
+                    self.icon.stop()
+                except Exception:
+                    log.exception("icon.stop")
+
+
+def _hard_exit(code=0):
+    """Prozess sofort beenden (Hintergrund-Threads in Windows-Aufrufen halten ihn sonst am Leben)."""
+    try:
+        logging.shutdown()
+    finally:
+        os._exit(code)
 
 
 def main(argv=None):
@@ -274,17 +301,21 @@ def main(argv=None):
 
     if args.no_tray:
         try:
-            while True:
-                time.sleep(1)
+            while not app._done.is_set():
+                time.sleep(0.5)
         except KeyboardInterrupt:
             pass
         app.quit()
+        app._done.wait(15)
         return 0
 
     from . import tray
     app.icon = tray.build_icon(app)
     app.icon.run(setup=lambda icon: (setattr(icon, "visible", True), app.refresh_tray()))
-    return 0
+    # Tray-Schleife ist beendet: auf das Aufräumen warten, dann Prozess sicher beenden
+    app.quit()
+    app._done.wait(15)
+    _hard_exit(0)
 
 
 if __name__ == "__main__":

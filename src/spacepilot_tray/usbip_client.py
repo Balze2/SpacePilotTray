@@ -55,9 +55,9 @@ def detach(exe, port=None):
         return False
     try:
         if port is not None:
-            rc, _ = _run(exe, ["detach", "-p", str(port)])
+            rc, _ = _run(exe, ["detach", "-p", str(port)], timeout=5)
         else:
-            rc, _ = _run(exe, ["detach", "--all"])
+            rc, _ = _run(exe, ["detach", "--all"], timeout=5)
         return rc == 0
     except (OSError, subprocess.TimeoutExpired) as e:
         log.warning("detach fehlgeschlagen: %s", e)
