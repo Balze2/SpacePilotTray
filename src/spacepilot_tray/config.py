@@ -1,0 +1,149 @@
+"""Konfiguration (JSON) im Benutzerprofil: %APPDATA%\\SpacePilotTray\\config.json
+
+Fehlende Schlüssel werden mit Standardwerten ergänzt, sodass alte Konfigurationsdateien
+nach Updates weiter funktionieren.
+"""
+import copy
+import json
+import os
+import sys
+
+APP_NAME = "SpacePilotTray"
+
+# SP1-Tastenbits (Bit 0..20)
+SP1_BUTTONS = ["1", "2", "3", "4", "5", "6", "T", "L", "R", "F", "Esc", "Alt", "Shift", "Ctrl",
+               "Fit", "Panel", "+", "-", "Dom", "3D", "Config"]
+
+# SpaceMouse-Pro-/3Dconnexion-Tastencodes (Bit = Code - 1)
+PRO_BUTTONS = {
+    "Menu": 0, "Fit": 1, "T": 2, "L": 3, "R": 4, "F": 5, "Bottom": 6, "Back": 7,
+    "RollCW": 8, "RollCCW": 9, "ISO1": 10, "ISO2": 11,
+    "1": 12, "2": 13, "3": 14, "4": 15, "5": 16, "6": 17, "7": 18, "8": 19, "9": 20, "10": 21,
+    "Esc": 22, "Alt": 23, "Shift": 24, "Ctrl": 25, "Rotation": 26, "PanZoom": 27,
+    "Dominant": 28, "Plus": 29, "Minus": 30,
+}
+
+DEFAULTS = {
+    "_hinweis": "Aenderungen werden ueber das Tray-Menue 'Konfiguration neu laden' aktiv.",
+    # Vorzeichen je Achse: x, y, z, rx, ry, rz (-1 = umkehren)
+    "axis_sign": [1, 1, 1, 1, 1, 1],
+    # Skalierung der Achswerte (1.0 = unverändert, SP1 liefert ca. +/-500)
+    "axis_scale": 1.0,
+    # Zuordnung SP1-Taste -> SpaceMouse-Pro-Taste (Namen siehe README)
+    "button_map": {
+        "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6",
+        "T": "T", "L": "L", "R": "R", "F": "F",
+        "Esc": "Esc", "Alt": "Alt", "Shift": "Shift", "Ctrl": "Ctrl",
+        "Fit": "Fit", "Panel": "Menu", "+": "Plus", "-": "Minus",
+        "Dom": "Dominant", "3D": "Rotation", "Config": "ISO1",
+    },
+    "lcd": {
+        "enabled": True,
+        "show_labels": True,          # Tastenbeschriftung des aktiven Programms anzeigen
+        "layout": "2x3",              # "2x3": links 1-3 / rechts 4-6, "3x2": oben 1-3 / unten 4-6
+    },
+    # LED-Ring folgt dem LED-Befehl des 3Dconnexion-Treibers
+    "led_follow_driver": True,
+    # Beschriftung der Tasten 1-6 je Programm (Prozessname, klein geschrieben)
+    "labels": {
+        "default": ["", "", "", "", "", ""],
+        "freecad.exe": ["", "", "", "", "", ""],
+    },
+    # Anzeigenamen für Programme in der Kopfzeile
+    "app_names": {
+        "freecad.exe": "FreeCAD",
+        "explorer.exe": "Windows",
+    },
+    "usbip": {
+        "exe": "",                    # leer = automatisch suchen
+        "host": "127.0.0.1",
+        "port": 3240,
+        "busid": "1-1",
+        "auto_attach": True,
+    },
+}
+
+
+def config_dir():
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, APP_NAME)
+
+
+def config_path():
+    return os.path.join(config_dir(), "config.json")
+
+
+def _merge(defaults, user):
+    out = copy.deepcopy(defaults)
+    for k, v in (user or {}).items():
+        if k in out and isinstance(out[k], dict) and isinstance(v, dict) and k not in ("labels", "app_names"):
+            out[k] = _merge(out[k], v)
+        elif k in ("labels", "app_names") and isinstance(v, dict):
+            merged = copy.deepcopy(out[k])
+            merged.update({str(kk).lower(): vv for kk, vv in v.items()})
+            out[k] = merged
+        else:
+            out[k] = v
+    return out
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def validate(cfg):
+    sign = cfg["axis_sign"]
+    if len(sign) != 6 or any(s not in (1, -1) for s in sign):
+        raise ConfigError("axis_sign muss 6 Werte aus 1/-1 enthalten")
+    for sp1, pro in cfg["button_map"].items():
+        if sp1 not in SP1_BUTTONS:
+            raise ConfigError("unbekannte SP1-Taste in button_map: %r" % sp1)
+        if pro not in PRO_BUTTONS and pro not in ("", None):
+            raise ConfigError("unbekannte SpaceMouse-Pro-Taste in button_map: %r" % pro)
+    if cfg["lcd"]["layout"] not in ("2x3", "3x2"):
+        raise ConfigError("lcd.layout muss '2x3' oder '3x2' sein")
+    return cfg
+
+
+def load(path=None):
+    """Konfiguration laden; legt die Datei mit Standardwerten an, falls sie fehlt."""
+    path = path or config_path()
+    user = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            try:
+                user = json.load(f)
+            except json.JSONDecodeError as e:
+                raise ConfigError("config.json ist kein gültiges JSON: %s" % e)
+    else:
+        save(DEFAULTS, path)
+    return validate(_merge(DEFAULTS, user))
+
+
+def save(cfg, path=None):
+    path = path or config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def build_button_table(cfg):
+    """Liste (sp1_bit, pro_bit) aus der Konfiguration."""
+    table = []
+    for sp1_name, pro_name in cfg["button_map"].items():
+        if pro_name:
+            table.append((SP1_BUTTONS.index(sp1_name), PRO_BUTTONS[pro_name]))
+    return table
+
+
+def map_buttons(sp1_mask, table):
+    out = 0
+    for b_in, b_out in table:
+        if sp1_mask >> b_in & 1:
+            out |= 1 << b_out
+    return out

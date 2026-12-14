@@ -1,0 +1,58 @@
+name: Test und Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          PYSTRAY_BACKEND: dummy
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: EXE bauen
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name SpacePilotTray
+          --paths src --hidden-import pystray._win32 SpacePilotTray.py
+      - name: Konsolen-Variante (zur Fehlersuche)
+        run: >
+          pyinstaller --noconfirm --onefile --console --name SpacePilotTray-Konsole
+          --paths src --hidden-import pystray._win32 SpacePilotTray.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpacePilotTray
+          path: |
+            dist/SpacePilotTray.exe
+            dist/SpacePilotTray-Konsole.exe
+      - name: Release (nur bei Tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SpacePilotTray.exe
+            dist/SpacePilotTray-Konsole.exe

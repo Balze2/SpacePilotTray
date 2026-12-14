@@ -1,0 +1,85 @@
+import json
+import struct
+import time
+
+from spacepilot_tray import app as appmod, config as c, usbip_device as u
+from test_usbip import Client
+
+
+def test_app_fake_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    cfgdir = tmp_path / c.APP_NAME
+    cfgdir.mkdir()
+    (cfgdir / "config.json").write_text(json.dumps({
+        "usbip": {"port": 0},
+        "axis_sign": [-1, 1, 1, 1, 1, 1],
+        "labels": {"default": ["A", "B", "C", "D", "E", "F"]},
+    }), encoding="utf-8")
+    args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
+    a = appmod.App(args)
+    a.start()
+    try:
+        cl = Client(a.server.port)
+        assert cl.import_dev() == 0
+        cl.submit(0, 0, struct.pack("<BBHHH", 0, 9, 1, 0, 0))
+        assert cl.ret()[2] == 0
+        time.sleep(0.1)
+        assert a.server.attached and a.host_state == "verbunden"
+        # Achsen: Fake erzeugt x=+/-300; Vorzeichen x ist umgedreht
+        cl.submit(1, 1, length=64)
+        d = cl.ret()[3]
+        rid, x, y, z = struct.unpack("<B3h", d)
+        assert rid in (1, 2)
+        # Tasten: Panel (SP1-Bit 15) -> Menu (Pro-Bit 0)
+        a._on_buttons(1 << 15)
+        got = None
+        for _ in range(10):
+            cl.submit(1, 1, length=64)
+            d = cl.ret()[3]
+            if d[0] == 3:
+                got = d
+                break
+        assert got == u.buttons_report(1)
+        # Display zeigt Beschriftung
+        a.current_exe = "foo.exe"
+        a.update_display()
+        assert a.sp._lcd_target is not None
+    finally:
+        a.quit()
+    assert a.quitting
+
+
+def test_axis_sign_applied(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
+    a = appmod.App(args)
+    a.axis_sign = [-1, 1, 1, 1, 1, -1]
+    sent = []
+    a.server.push_report = sent.append
+    a._on_axes(1, (100, 200, 300))
+    a._on_axes(2, (1, 2, 3))
+    assert struct.unpack("<B3h", sent[0]) == (1, -100, 200, 300)
+    assert struct.unpack("<B3h", sent[1]) == (2, 1, 2, -3)
+
+
+def test_tray_icon_builds():
+    from spacepilot_tray import tray
+    for dev in (False, True):
+        for host in (False, True):
+            assert tray.make_icon(dev, host).size == (64, 64)
+
+
+def test_tray_menu_builds(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from spacepilot_tray import tray
+    args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
+    a = appmod.App(args)
+    icon = tray.build_icon(a)
+    texts = [str(item.text) for item in icon.menu.items]
+    assert "Beenden" in texts and "Neu verbinden" in texts
+    a.icon = icon
+    a.refresh_tray()
+    assert "SpacePilot" in icon.title

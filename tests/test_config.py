@@ -1,0 +1,52 @@
+import json
+
+import pytest
+
+from spacepilot_tray import config as c
+
+
+def test_defaults_created(tmp_path):
+    p = tmp_path / "config.json"
+    cfg = c.load(str(p))
+    assert p.exists()
+    assert cfg["axis_sign"] == [1, 1, 1, 1, 1, 1]
+
+
+def test_merge_keeps_user_values_and_adds_new_keys(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"axis_sign": [1, -1, 1, 1, 1, 1],
+                             "labels": {"FreeCAD.exe": ["a", "b", "c", "d", "e", "f"]},
+                             "lcd": {"layout": "3x2"}}), encoding="utf-8")
+    cfg = c.load(str(p))
+    assert cfg["axis_sign"][1] == -1
+    assert cfg["labels"]["freecad.exe"][0] == "a"
+    assert cfg["labels"]["default"] == [""] * 6
+    assert cfg["lcd"]["layout"] == "3x2" and cfg["lcd"]["enabled"] is True
+
+
+def test_invalid_button_rejected(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"button_map": {"Dom": "Gibtsnicht"}}), encoding="utf-8")
+    with pytest.raises(c.ConfigError):
+        c.load(str(p))
+
+
+def test_default_button_mapping():
+    table = c.build_button_table(c.DEFAULTS)
+    sp1 = lambda name: 1 << c.SP1_BUTTONS.index(name)
+    pro = lambda name: 1 << c.PRO_BUTTONS[name]
+    assert c.map_buttons(sp1("1"), table) == pro("1")
+    assert c.map_buttons(sp1("Panel"), table) == pro("Menu")
+    assert c.map_buttons(sp1("Dom") | sp1("Fit"), table) == pro("Dominant") | pro("Fit")
+    assert c.map_buttons(0, table) == 0
+    # alle 21 SP1-Tasten sind belegt und landen auf verschiedenen Pro-Bits
+    outs = [c.map_buttons(1 << i, table) for i in range(21)]
+    assert all(outs) and len(set(outs)) == 21
+
+
+def test_sp1_bit_order_matches_measurement():
+    # aus dem Mitschnitt vom 13.12.2026
+    expected = {0: "1", 5: "6", 6: "T", 7: "L", 8: "R", 9: "F", 10: "Esc", 11: "Alt", 12: "Shift",
+                13: "Ctrl", 14: "Fit", 15: "Panel", 18: "Dom", 19: "3D", 20: "Config"}
+    for bit, name in expected.items():
+        assert c.SP1_BUTTONS[bit] == name

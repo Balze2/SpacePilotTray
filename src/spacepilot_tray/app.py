@@ -1,0 +1,273 @@
+"""SpacePilot Tray: verbindet SP1, USB/IP-Emulation, Display und Tray-Symbol.
+
+Aufruf: SpacePilotTray.exe [--fake] [--no-tray] [--no-attach] [--verbose]
+"""
+import argparse
+import logging
+import logging.handlers
+import os
+import sys
+import threading
+import time
+
+from . import __version__, config as cfgmod, lcd, usbip_client, winutil
+from .sp1 import FakeSpacePilot, SpacePilot, REP_TRANS
+from .usbip_device import UsbipServer, axes_report, buttons_report
+
+log = logging.getLogger("spacepilot_tray")
+
+
+def setup_logging(verbose):
+    os.makedirs(cfgmod.config_dir(), exist_ok=True)
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG if verbose else logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+    fh = logging.handlers.RotatingFileHandler(os.path.join(cfgmod.config_dir(), "log.txt"),
+                                              maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    fh.setFormatter(fmt)
+    root.addHandler(fh)
+    if sys.stdout is not None and not getattr(sys, "frozen", False):
+        sh = logging.StreamHandler(sys.stdout)
+        sh.setFormatter(fmt)
+        root.addHandler(sh)
+
+
+class App:
+    def __init__(self, args):
+        self.args = args
+        self.cfg = cfgmod.load()
+        self._apply_cfg()
+        self.quitting = False
+        self.host_state = "warte auf usbip ..."
+        self.usbip_port = None
+        self.current_exe = None
+        self.icon = None
+        self._attach_now = threading.Event()
+        self._display_lock = threading.Lock()
+        u = self.cfg["usbip"]
+        self.server = UsbipServer(u["host"], u["port"], u["busid"],
+                                  on_led=self._on_led, on_attached=self._on_attached,
+                                  on_detached=self._on_detached)
+        cls = FakeSpacePilot if args.fake else SpacePilot
+        self.sp = cls(self._on_axes, self._on_buttons, self._on_device)
+
+    # ---------------- Konfiguration
+    def _apply_cfg(self):
+        self.button_table = cfgmod.build_button_table(self.cfg)
+        self.axis_sign = list(self.cfg["axis_sign"])
+        self.axis_scale = float(self.cfg["axis_scale"])
+
+    def reload_config(self):
+        try:
+            self.cfg = cfgmod.load()
+            self._apply_cfg()
+            log.info("Konfiguration neu geladen")
+            self.update_display()
+            self._notify("Konfiguration neu geladen")
+        except Exception as e:
+            log.error("Konfiguration fehlerhaft: %s", e)
+            winutil.message_box("Konfiguration fehlerhaft:\n%s" % e, error=True)
+
+    # ---------------- Datenfluss SP1 -> Host
+    def _on_axes(self, rid, values):
+        off = 0 if rid == REP_TRANS else 3
+        v = [values[i] * self.axis_sign[off + i] * self.axis_scale for i in range(3)]
+        self.server.push_report(axes_report(rid, v))
+
+    def _on_buttons(self, mask):
+        out = cfgmod.map_buttons(mask, self.button_table)
+        log.debug("Tasten SP1=%06x -> Pro=%08x", mask, out)
+        self.server.push_report(buttons_report(out))
+
+    def _on_led(self, on):
+        if self.cfg.get("led_follow_driver", True):
+            self.sp.set_led(on)
+
+    # ---------------- Zustände
+    def _on_device(self, connected):
+        self.refresh_tray()
+        if connected:
+            self.update_display()
+
+    def _on_attached(self):
+        self.host_state = "verbunden"
+        self.refresh_tray()
+        self.update_display()
+
+    def _on_detached(self, expected):
+        self.host_state = "getrennt"
+        self.sp.set_led(False)
+        self.refresh_tray()
+        self.update_display()
+        if not self.quitting and not expected:
+            log.info("Host-Verbindung verloren - verbinde neu")
+            self._attach_now.set()
+
+    # ---------------- usbip attach
+    def _attach_loop(self):
+        u = self.cfg["usbip"]
+        if not u.get("auto_attach", True) or self.args.no_attach:
+            self.host_state = "warte auf manuelles Attach"
+            self.refresh_tray()
+            self.update_display()
+            return
+        delay = 0.5
+        while not self.quitting:
+            self._attach_now.wait(delay)
+            self._attach_now.clear()
+            if self.quitting:
+                break
+            if self.server.attached:
+                delay = 2.0
+                continue
+            exe = usbip_client.find_usbip(u.get("exe", ""))
+            if not exe:
+                self.host_state = "usbip-win2 nicht gefunden"
+                self.refresh_tray()
+                self.update_display()
+                delay = 30.0
+                continue
+            self.host_state = "verbinde ..."
+            self.refresh_tray()
+            ok, port, msg = usbip_client.attach(exe, "127.0.0.1" if u["host"] == "0.0.0.0" else u["host"], u["busid"])
+            if ok:
+                self.usbip_port = port
+                t0 = time.time()
+                while not self.server.attached and time.time() - t0 < 5:
+                    time.sleep(0.1)
+                delay = 2.0
+            else:
+                self.host_state = "Attach fehlgeschlagen"
+                log.warning("Attach fehlgeschlagen: %s", msg)
+                self.refresh_tray()
+                self.update_display()
+                delay = 10.0
+
+    # ---------------- Display
+    def update_display(self):
+        if not self.cfg["lcd"]["enabled"]:
+            return
+        with self._display_lock:
+            if not self.server.attached:
+                img = lcd.render_status("SpaceMouse Pro (Emu)", "Host: " + self.host_state,
+                                        "SpacePilot Tray " + __version__)
+            elif self.cfg["lcd"]["show_labels"]:
+                exe = self.current_exe or ""
+                names = self.cfg["app_names"]
+                title = names.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe) or "SpacePilot"
+                labels = self.cfg["labels"].get(exe) or self.cfg["labels"].get("default", [])
+                img = lcd.render_labels(title, labels, self.cfg["lcd"]["layout"])
+            else:
+                img = lcd.render_status("SpaceMouse Pro (Emu)", "aktiv", "")
+            self.sp.show(img)
+
+    def _foreground_loop(self):
+        own = os.path.basename(sys.executable).lower()
+        while not self.quitting:
+            exe = winutil.foreground_exe()
+            if exe and exe != own and exe != self.current_exe:
+                self.current_exe = exe
+                log.debug("Aktives Programm: %s", exe)
+                if self.server.attached:
+                    self.update_display()
+            time.sleep(0.5)
+
+    # ---------------- Tray
+    def status_text(self):
+        dev = "verbunden" if self.sp.connected else "nicht gefunden"
+        return "SpacePilot: %s | Host: %s" % (dev, self.host_state)
+
+    def refresh_tray(self):
+        if self.icon is None:
+            return
+        from . import tray
+        self.icon.icon = tray.make_icon(self.sp.connected, self.server.attached)
+        self.icon.title = ("SpacePilot Tray - " + self.status_text())[:127]
+        try:
+            self.icon.update_menu()
+        except Exception:
+            pass
+
+    def _notify(self, msg):
+        if self.icon is not None:
+            try:
+                self.icon.notify(msg, "SpacePilot Tray")
+            except Exception:
+                pass
+
+    def reconnect(self):
+        log.info("Neu verbinden angefordert")
+        if self.server.attached:
+            usbip_client.detach(usbip_client.find_usbip(self.cfg["usbip"].get("exe", "")), self.usbip_port)
+        self._attach_now.set()
+
+    # ---------------- Start / Stop
+    def start(self):
+        try:
+            self.server.start()
+        except OSError as e:
+            winutil.message_box("USB/IP-Port %d ist belegt (%s).\nLäuft der Emulator schon?"
+                                % (self.cfg["usbip"]["port"], e), error=True)
+            raise SystemExit(1)
+        self.sp.start()
+        self.update_display()
+        for name, fn in (("attach", self._attach_loop), ("foreground", self._foreground_loop)):
+            threading.Thread(target=fn, name=name, daemon=True).start()
+        log.info("SpacePilot Tray %s gestartet", __version__)
+
+    def quit(self):
+        if self.quitting:
+            return
+        self.quitting = True
+        log.info("Beende ...")
+        if self.server.attached and not self.args.no_attach:
+            exe = usbip_client.find_usbip(self.cfg["usbip"].get("exe", ""))
+            if self.usbip_port is not None:
+                usbip_client.detach(exe, self.usbip_port)
+            else:
+                log.info("usbip-Port unbekannt - Gerät bleibt bis zum Neustart angehängt")
+        self.server.stop()
+        if self.cfg["lcd"]["enabled"]:
+            self.sp.show_now(lcd.render_status("SpacePilot SP1", "Emulation beendet", ""))
+        self.sp.set_led(False)
+        self.sp.stop()
+        if self.icon is not None:
+            self.icon.stop()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="SpacePilotTray")
+    p.add_argument("--fake", action="store_true", help="ohne SpacePilot, Testbewegungen erzeugen")
+    p.add_argument("--no-tray", action="store_true", help="ohne Tray-Symbol laufen (Strg+C beendet)")
+    p.add_argument("--no-attach", action="store_true", help="usbip attach nicht automatisch ausführen")
+    p.add_argument("--verbose", action="store_true", help="ausführliches Protokoll")
+    args = p.parse_args(argv)
+    setup_logging(args.verbose)
+
+    if not winutil.acquire_single_instance():
+        winutil.message_box("SpacePilot Tray läuft bereits.")
+        return 0
+    try:
+        app = App(args)
+    except cfgmod.ConfigError as e:
+        winutil.message_box("Konfiguration fehlerhaft:\n%s\n\nDatei: %s" % (e, cfgmod.config_path()), error=True)
+        return 1
+    app.start()
+
+    if args.no_tray:
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+        app.quit()
+        return 0
+
+    from . import tray
+    app.icon = tray.build_icon(app)
+    app.icon.run(setup=lambda icon: (setattr(icon, "visible", True), app.refresh_tray()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
