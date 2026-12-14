@@ -55,7 +55,9 @@ class App:
     def _apply_cfg(self):
         self.button_table = cfgmod.build_button_table(self.cfg)
         self.axis_sign = list(self.cfg["axis_sign"])
+        self.axis_map = list(self.cfg["axis_map"])
         self.axis_scale = float(self.cfg["axis_scale"])
+        self._raw = [0] * 6
 
     def reload_config(self):
         try:
@@ -71,8 +73,24 @@ class App:
     # ---------------- Datenfluss SP1 -> Host
     def _on_axes(self, rid, values):
         off = 0 if rid == REP_TRANS else 3
-        v = [values[i] * self.axis_sign[off + i] * self.axis_scale for i in range(3)]
-        self.server.push_report(axes_report(rid, v))
+        self._raw[off:off + 3] = values
+        out = cfgmod.map_axes(self._raw, self.axis_map, self.axis_sign, self.axis_scale)
+        changed = range(off, off + 3)
+        for out_rid, lo in ((1, 0), (2, 3)):       # nur Reports senden, deren Quellen sich geändert haben
+            if any(self.axis_map[i] in changed for i in range(lo, lo + 3)):
+                self.server.push_report(axes_report(out_rid, out[lo:lo + 3]))
+
+    def toggle_zoom_by_lift(self):
+        try:
+            cfg = cfgmod.load()
+            cfgmod.set_zoom_by_lift(cfg, not cfgmod.zoom_by_lift(cfg))
+            cfgmod.save(cfg)
+            self.cfg = cfg
+            self._apply_cfg()
+            log.info("Zoom per Heben/Senken: %s", cfgmod.zoom_by_lift(cfg))
+        except Exception as e:
+            log.error("Umschalten fehlgeschlagen: %s", e)
+            winutil.message_box("Umschalten fehlgeschlagen:\n%s" % e, error=True)
 
     def _on_buttons(self, mask):
         out = cfgmod.map_buttons(mask, self.button_table)

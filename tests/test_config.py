@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -50,3 +51,25 @@ def test_sp1_bit_order_matches_measurement():
                 13: "Ctrl", 14: "Fit", 15: "Panel", 18: "Dom", 19: "3D", 20: "Config"}
     for bit, name in expected.items():
         assert c.SP1_BUTTONS[bit] == name
+
+
+def test_axis_map_validation(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"axis_map": [0, 1, 1, 3, 4, 5]}), encoding="utf-8")
+    with pytest.raises(c.ConfigError):
+        c.load(str(p))
+
+
+def test_zoom_by_lift_toggle():
+    cfg = copy.deepcopy(c.DEFAULTS)
+    assert not c.zoom_by_lift(cfg)
+    c.set_zoom_by_lift(cfg, True)
+    assert cfg["axis_map"] == [0, 2, 1, 3, 4, 5] and c.zoom_by_lift(cfg)
+    c.set_zoom_by_lift(cfg, False)
+    assert cfg["axis_map"] == [0, 1, 2, 3, 4, 5]
+
+
+def test_map_axes():
+    raw = [10, 20, 30, 40, 50, 60]
+    assert c.map_axes(raw, [0, 2, 1, 3, 4, 5], [1] * 6) == [10, 30, 20, 40, 50, 60]
+    assert c.map_axes(raw, [0, 1, 2, 3, 4, 5], [-1, 1, 1, 1, 1, -1], 0.5) == [-5, 10, 15, 20, 25, -30]

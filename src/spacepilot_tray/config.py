@@ -25,7 +25,11 @@ PRO_BUTTONS = {
 
 DEFAULTS = {
     "_hinweis": "Aenderungen werden ueber das Tray-Menue 'Konfiguration neu laden' aktiv.",
-    # Vorzeichen je Achse: x, y, z, rx, ry, rz (-1 = umkehren)
+    # Achszuordnung: Ausgang i (x, y, z, rx, ry, rz der SpaceMouse) bekommt SP1-Achse axis_map[i]
+    #   0=x (links/rechts) 1=y (vor/zurueck) 2=z (heben/senken) 3=rx 4=ry 5=rz
+    #   [0, 2, 1, 3, 4, 5] = Zoom per Heben/Senken, vor/zurueck verschiebt senkrecht
+    "axis_map": [0, 1, 2, 3, 4, 5],
+    # Vorzeichen je Ausgangsachse: x, y, z, rx, ry, rz (-1 = umkehren)
     "axis_sign": [1, 1, 1, 1, 1, 1],
     # Skalierung der Achswerte (1.0 = unverändert, SP1 liefert ca. +/-500)
     "axis_scale": 1.0,
@@ -98,6 +102,9 @@ def validate(cfg):
     sign = cfg["axis_sign"]
     if len(sign) != 6 or any(s not in (1, -1) for s in sign):
         raise ConfigError("axis_sign muss 6 Werte aus 1/-1 enthalten")
+    amap = cfg["axis_map"]
+    if sorted(amap) != [0, 1, 2, 3, 4, 5]:
+        raise ConfigError("axis_map muss jede Zahl 0..5 genau einmal enthalten")
     for sp1, pro in cfg["button_map"].items():
         if sp1 not in SP1_BUTTONS:
             raise ConfigError("unbekannte SP1-Taste in button_map: %r" % sp1)
@@ -130,6 +137,24 @@ def save(cfg, path=None):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2, ensure_ascii=False)
     os.replace(tmp, path)
+
+
+ZOOM_LIFT_MAP = [0, 2, 1]
+
+
+def zoom_by_lift(cfg):
+    """True, wenn Heben/Senken zoomt (y und z der Translation getauscht)."""
+    return list(cfg["axis_map"][:3]) == ZOOM_LIFT_MAP
+
+
+def set_zoom_by_lift(cfg, enabled):
+    cfg["axis_map"] = (ZOOM_LIFT_MAP if enabled else [0, 1, 2]) + list(cfg["axis_map"][3:])
+    return cfg
+
+
+def map_axes(raw6, axis_map, axis_sign, scale=1.0):
+    """6 SP1-Rohwerte -> 6 Ausgangswerte (x, y, z, rx, ry, rz)."""
+    return [raw6[axis_map[i]] * axis_sign[i] * scale for i in range(6)]
 
 
 def build_button_table(cfg):

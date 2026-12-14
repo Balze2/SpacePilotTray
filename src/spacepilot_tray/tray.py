@@ -40,6 +40,8 @@ def build_icon(app):
         Item(lambda item: app.status_text(), None, enabled=False),
         Menu.SEPARATOR,
         Item("Neu verbinden", lambda icon, item: app.reconnect()),
+        Item("Zoom per Heben/Senken", lambda icon, item: app.toggle_zoom_by_lift(),
+             checked=lambda item: cfgmod.zoom_by_lift(app.cfg)),
         Item("Konfiguration öffnen", open_cfg),
         Item("Konfiguration neu laden", lambda icon, item: app.reload_config()),
         Item("Protokoll öffnen", open_log),
