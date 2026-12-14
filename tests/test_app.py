@@ -25,7 +25,7 @@ def test_app_fake_end_to_end(tmp_path, monkeypatch):
         cl.submit(0, 0, struct.pack("<BBHHH", 0, 9, 1, 0, 0))
         assert cl.ret()[2] == 0
         time.sleep(0.1)
-        assert a.server.attached and a.host_state == "verbunden"
+        assert a.server.attached and a.host_state == "host.connected"
         # Achsen: Fake erzeugt x=+/-300; Vorzeichen x ist umgedreht
         cl.submit(1, 1, length=64)
         d = cl.ret()[3]

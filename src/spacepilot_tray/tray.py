@@ -4,6 +4,7 @@ import os
 from PIL import Image, ImageDraw
 
 from . import config as cfgmod, winutil
+from .i18n import tr
 
 COLORS = {
     "ok": (46, 160, 67),         # SpacePilot + Host verbunden
@@ -36,17 +37,27 @@ def build_icon(app):
     def toggle_autostart(icon, item):
         winutil.set_autostart(not winutil.autostart_enabled())
 
+    def lang_item(setting, text):
+        return Item(text, lambda icon, item: app.set_language(setting),
+                    checked=lambda item: app.cfg.get("language", "auto") == setting, radio=True)
+
     menu = Menu(
         Item(lambda item: app.status_text(), None, enabled=False),
         Menu.SEPARATOR,
-        Item("Neu verbinden", lambda icon, item: app.reconnect()),
-        Item("Draufsicht-Modus (Heben = Zoom, Drehen = Blickachse)", lambda icon, item: app.toggle_top_view(),
+        Item(lambda item: tr("menu.reconnect"), lambda icon, item: app.reconnect()),
+        Item(lambda item: tr("menu.top_view"), lambda icon, item: app.toggle_top_view(),
              checked=lambda item: cfgmod.top_view(app.cfg)),
-        Item("Konfiguration öffnen", open_cfg),
-        Item("Konfiguration neu laden", lambda icon, item: app.reload_config()),
-        Item("Protokoll öffnen", open_log),
-        Item("Mit Windows starten", toggle_autostart, checked=lambda item: winutil.autostart_enabled()),
+        Item(lambda item: tr("menu.open_cfg"), open_cfg),
+        Item(lambda item: tr("menu.reload_cfg"), lambda icon, item: app.reload_config()),
+        Item(lambda item: tr("menu.open_log"), open_log),
+        Item(lambda item: tr("menu.autostart"), toggle_autostart, checked=lambda item: winutil.autostart_enabled()),
+        Item(lambda item: tr("menu.language"), Menu(
+            lang_item("de", "Deutsch"),
+            lang_item("en", "English"),
+            Item(lambda item: tr("menu.lang_auto"), lambda icon, item: app.set_language("auto"),
+                 checked=lambda item: app.cfg.get("language", "auto") == "auto", radio=True),
+        )),
         Menu.SEPARATOR,
-        Item("Beenden", lambda icon, item: app.quit()),
+        Item(lambda item: tr("menu.quit"), lambda icon, item: app.quit()),
     )
     return pystray.Icon("SpacePilotTray", make_icon(False, False), "SpacePilot Tray", menu)

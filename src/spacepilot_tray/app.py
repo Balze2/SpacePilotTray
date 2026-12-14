@@ -10,7 +10,8 @@ import sys
 import threading
 import time
 
-from . import __version__, config as cfgmod, keys, lcd, usbip_client, winutil
+from . import __version__, config as cfgmod, i18n, keys, lcd, usbip_client, winutil
+from .i18n import tr
 from .sp1 import FakeSpacePilot, SpacePilot, REP_TRANS
 from .usbip_device import UsbipServer, axes_report, buttons_report
 
@@ -36,9 +37,10 @@ class App:
     def __init__(self, args):
         self.args = args
         self.cfg = cfgmod.load()
+        i18n.set_language(self.cfg["language"])
         self._apply_cfg()
         self.quitting = False
-        self.host_state = "warte auf usbip ..."
+        self.host_state = "host.waiting"
         self.usbip_port = None
         self.current_exe = None
         self.icon = None
@@ -75,10 +77,11 @@ class App:
             self._apply_cfg()
             log.info("Konfiguration neu geladen")
             self.update_display()
-            self._notify("Konfiguration neu geladen")
+            i18n.set_language(self.cfg["language"])
+            self._notify(tr("notify.reloaded"))
         except Exception as e:
             log.error("Konfiguration fehlerhaft: %s", e)
-            winutil.message_box("Konfiguration fehlerhaft:\n%s" % e, error=True)
+            winutil.message_box(tr("msg.cfg_error", e=e), error=True)
 
     # ---------------- Datenfluss SP1 -> Host
     @property
@@ -101,6 +104,23 @@ class App:
             if any(self.axis_map[i] in changed for i in range(lo, lo + 3)):
                 self.server.push_report(axes_report(out_rid, out[lo:lo + 3]))
 
+    def set_language(self, setting):
+        """Sprache umschalten ("auto", "de", "en"), speichern und alles neu beschriften."""
+        try:
+            cfg = cfgmod.load()
+            cfg["language"] = setting
+            cfgmod.save(cfg)
+            self.cfg = cfg
+            self._apply_cfg()
+        except Exception as e:
+            log.error("Sprache umschalten fehlgeschlagen: %s", e)
+            return
+        lang = i18n.set_language(setting)
+        log.info("Sprache: %s (%s)", setting, lang)
+        threading.Thread(target=self._load_dxcfg, name="dxcfg", daemon=True).start()
+        self.refresh_tray()
+        self._flash(tr("flash.language"), "")
+
     def toggle_top_view(self):
         try:
             cfg = cfgmod.load()
@@ -111,7 +131,7 @@ class App:
             log.info("Draufsicht-Modus: %s", cfgmod.top_view(cfg))
         except Exception as e:
             log.error("Umschalten fehlgeschlagen: %s", e)
-            winutil.message_box("Umschalten fehlgeschlagen:\n%s" % e, error=True)
+            winutil.message_box(tr("msg.toggle_failed", e=e), error=True)
 
     def _on_buttons(self, mask):
         pressed = mask & ~self._last_mask
@@ -129,18 +149,18 @@ class App:
     def _local_action(self, sp1_name, action):
         if action == "local:dominant":
             self.dominant = not self.dominant
-            self._flash("Dominant " + ("an" if self.dominant else "aus"),
-                        "nur die stärkste Achse wirkt" if self.dominant else "alle Achsen wirken")
+            state = "on" if self.dominant else "off"
+            self._flash(tr("flash.dominant_" + state), tr("flash.dominant_%s_line" % state))
         elif action in ("local:speed+", "local:speed-"):
             steps = self.cfg["speed_steps"]
             step = 1 if action.endswith("+") else -1
             self.speed_index = max(0, min(len(steps) - 1, self.speed_index + step))
-            self._flash("Empfindlichkeit %d %%" % steps[self.speed_index],
-                        "Stufe %d von %d" % (self.speed_index + 1, len(steps)))
+            self._flash(tr("flash.speed", p=steps[self.speed_index]),
+                        tr("flash.speed_line", i=self.speed_index + 1, n=len(steps)))
         elif action == "shortcut":
             sc = cfgmod.shortcut_for(self.cfg, self.current_exe, sp1_name)
             if sc is None:
-                self._flash("Taste %s" % sp1_name, "kein Tastenkürzel hinterlegt")
+                self._flash(tr("flash.key", k=sp1_name), tr("flash.no_shortcut"))
                 return
             log.info("Tastenkürzel %s -> %s (%s)", sp1_name, sc[0], self.current_exe)
             keys.send(sc[0])
@@ -168,12 +188,12 @@ class App:
             self.update_display()
 
     def _on_attached(self):
-        self.host_state = "verbunden"
+        self.host_state = "host.connected"
         self.refresh_tray()
         self.update_display()
 
     def _on_detached(self, expected):
-        self.host_state = "getrennt"
+        self.host_state = "host.disconnected"
         self.sp.set_led(False)
         self.refresh_tray()
         self.update_display()
@@ -185,7 +205,7 @@ class App:
     def _attach_loop(self):
         u = self.cfg["usbip"]
         if not u.get("auto_attach", True) or self.args.no_attach:
-            self.host_state = "warte auf manuelles Attach"
+            self.host_state = "host.manual"
             self.refresh_tray()
             self.update_display()
             return
@@ -200,12 +220,12 @@ class App:
                 continue
             exe = usbip_client.find_usbip(u.get("exe", ""))
             if not exe:
-                self.host_state = "usbip-win2 nicht gefunden"
+                self.host_state = "host.no_usbip"
                 self.refresh_tray()
                 self.update_display()
                 delay = 30.0
                 continue
-            self.host_state = "verbinde ..."
+            self.host_state = "host.connecting"
             self.refresh_tray()
             ok, port, msg = usbip_client.attach(exe, "127.0.0.1" if u["host"] == "0.0.0.0" else u["host"], u["busid"])
             if ok:
@@ -215,7 +235,7 @@ class App:
                     time.sleep(0.1)
                 delay = 2.0
             else:
-                self.host_state = "Attach fehlgeschlagen"
+                self.host_state = "host.attach_failed"
                 log.warning("Attach fehlgeschlagen: %s", msg)
                 self.refresh_tray()
                 self.update_display()
@@ -231,13 +251,13 @@ class App:
                 return
             self._overlay = None
             if not self.server.attached:
-                img = lcd.render_status("SpaceMouse Pro (Emu)", "Host: " + self.host_state,
+                img = lcd.render_status("SpaceMouse Pro (Emu)", tr("lcd.host", state=tr(self.host_state)),
                                         "SpacePilot Tray " + __version__)
             elif self.cfg["lcd"]["show_labels"]:
                 title, labels = self.labels_for(self.current_exe or "")
                 img = lcd.render_labels(title, labels, self.cfg["lcd"]["layout"])
             else:
-                img = lcd.render_status("SpaceMouse Pro (Emu)", "aktiv", "")
+                img = lcd.render_status("SpaceMouse Pro (Emu)", tr("lcd.active"), "")
             self.sp.show(img)
 
     def labels_for(self, exe):
@@ -263,7 +283,7 @@ class App:
                 sc = cfgmod.shortcut_for(self.cfg, exe, sp1)
                 labels.append(sc[1] if sc else "")
             elif target in cfgmod.LOCAL_ACTIONS:
-                labels.append(cfgmod.LOCAL_ACTIONS[target])
+                labels.append(tr("action." + target))
             else:
                 labels.append(dx_labels.get(cfgmod.PRO_TO_V3DK.get(target, ""), ""))
         title = (self.cfg["app_names"].get(exe) or dx_name
@@ -275,7 +295,7 @@ class App:
             return
         try:
             from .dxcfg import DxConfig
-            dx = DxConfig()
+            dx = DxConfig(locale=i18n.locale_name())
             if dx.available:
                 self.dx = dx
                 self.update_display()
@@ -297,11 +317,11 @@ class App:
 
     # ---------------- Tray
     def status_text(self):
-        dev = "verbunden" if self.sp.connected else "nicht gefunden"
+        dev = tr("dev.connected") if self.sp.connected else tr("dev.missing")
         extra = " | %d %%" % round(self.speed * 100)
         if self.dominant:
-            extra += " | Dominant"
-        return "SpacePilot: %s | Host: %s%s" % (dev, self.host_state, extra)
+            extra += " | " + tr("status.dominant")
+        return "SpacePilot: %s | Host: %s%s" % (dev, tr(self.host_state), extra)
 
     def refresh_tray(self):
         if self.icon is None:
@@ -332,8 +352,7 @@ class App:
         try:
             self.server.start()
         except OSError as e:
-            winutil.message_box("USB/IP-Port %d ist belegt (%s).\nLäuft der Emulator schon?"
-                                % (self.cfg["usbip"]["port"], e), error=True)
+            winutil.message_box(tr("msg.port_busy", port=self.cfg["usbip"]["port"], e=e), error=True)
             raise SystemExit(1)
         self.sp.start()
         self.update_display()
@@ -364,7 +383,7 @@ class App:
                     log.info("usbip-Port unbekannt - Gerät bleibt bis zum Neustart angehängt")
             self.server.stop()
             if self.cfg["lcd"]["enabled"]:
-                self.sp.show_now(lcd.render_status("SpacePilot SP1", "Emulation beendet", ""), timeout=4.0)
+                self.sp.show_now(lcd.render_status("SpacePilot SP1", tr("lcd.stopped"), ""), timeout=4.0)
             self.sp.set_led(False)
             self.sp.stop(timeout=1.0)
         except Exception:
@@ -398,12 +417,14 @@ def main(argv=None):
     setup_logging(args.verbose)
 
     if not winutil.acquire_single_instance():
-        winutil.message_box("SpacePilot Tray läuft bereits.")
+        i18n.set_language("auto")
+        winutil.message_box(tr("msg.already_running"))
         return 0
     try:
         app = App(args)
     except cfgmod.ConfigError as e:
-        winutil.message_box("Konfiguration fehlerhaft:\n%s\n\nDatei: %s" % (e, cfgmod.config_path()), error=True)
+        i18n.set_language("auto")
+        winutil.message_box(tr("msg.cfg_error_file", e=e, path=cfgmod.config_path()), error=True)
         return 1
     app.start()
 

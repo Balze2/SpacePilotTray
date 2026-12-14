@@ -34,16 +34,14 @@ PRO_TO_V3DK = {
 }
 PRO_TO_V3DK.update({str(i): "V3DK_%d" % i for i in range(1, 11)})
 
-# Aktionen, die die App selbst ausführt (die echte SpaceMouse Pro hat dafür keine Taste)
-LOCAL_ACTIONS = {
-    "local:dominant": "Dominant an/aus",
-    "local:speed+": "Empfindlichkeit +",
-    "local:speed-": "Empfindlichkeit -",
-    "shortcut": "Tastenkürzel",
-}
+# Aktionen, die die App selbst ausführt (die echte SpaceMouse Pro hat dafür keine Taste).
+# Anzeigetexte: i18n-Schlüssel "action.<name>"
+LOCAL_ACTIONS = ("local:dominant", "local:speed+", "local:speed-", "shortcut")
 
 DEFAULTS = {
     "_hinweis": "Aenderungen werden ueber das Tray-Menue 'Konfiguration neu laden' aktiv.",
+    # Sprache der Oberfläche: "auto" (Windows-Sprache), "de" oder "en"
+    "language": "auto",
     # Achszuordnung: Ausgang i (x, y, z, rx, ry, rz der SpaceMouse) bekommt SP1-Achse axis_map[i]
     #   0=x (links/rechts) 1=y (vor/zurueck) 2=z (heben/senken) 3=rx 4=ry 5=rz
     #   [0, 2, 1, 3, 5, 4] = Draufsicht-Modus (Tray-Menue): Heben/Senken zoomt, Drehen dreht um die Blickachse
@@ -64,12 +62,13 @@ DEFAULTS = {
     },
     # Tastenkürzel für SP1-Tasten mit "shortcut", je Programm (Prozessname klein) oder "default".
     # keys: z. B. "ctrl+z", "6", "f5", "ctrl+shift+s"; label: Text fürs Display
+    # (ein Text oder {"de": ..., "en": ...})
     "shortcuts": {
         "default": {},
         "freecad.exe": {
-            "L": {"keys": "6", "label": "Ansicht links"},
-            "6": {"keys": "ctrl+z", "label": "Rückgängig"},
-            "Config": {"keys": "0", "label": "Isometrisch"},
+            "L": {"keys": "6", "label": {"de": "Ansicht links", "en": "Left view"}},
+            "6": {"keys": "ctrl+z", "label": {"de": "Rückgängig", "en": "Undo"}},
+            "Config": {"keys": "0", "label": {"de": "Isometrisch", "en": "Isometric"}},
         },
     },
     # Stufen der Empfindlichkeit in Prozent (Tasten + / -)
@@ -162,6 +161,8 @@ def validate(cfg):
     steps = cfg["speed_steps"]
     if not steps or any(not isinstance(x, (int, float)) or x <= 0 for x in steps):
         raise ConfigError("speed_steps muss positive Prozentwerte enthalten")
+    if cfg["language"] not in ("auto", "de", "en"):
+        raise ConfigError("language muss 'auto', 'de' oder 'en' sein")
     if cfg["lcd"]["layout"] not in ("2x3", "3x2", "pairs"):
         raise ConfigError("lcd.layout muss '2x3', '3x2' oder 'pairs' sein")
     return cfg
@@ -232,6 +233,13 @@ def migrate(cfg):
         if cfg["button_map"].get(k) == old:
             cfg["button_map"][k] = DEFAULTS["button_map"][k]
             changed = True
+    # deutsche Standard-Beschriftungen aus 0.4.x -> zweisprachig
+    defaults_fc = DEFAULTS["shortcuts"]["freecad.exe"]
+    for key, sc in (cfg["shortcuts"].get("freecad.exe") or {}).items():
+        d = defaults_fc.get(key)
+        if isinstance(sc, dict) and d and sc.get("keys") == d["keys"] and sc.get("label") == d["label"]["de"]:
+            sc["label"] = dict(d["label"])
+            changed = True
     return changed
 
 
@@ -256,6 +264,7 @@ def build_local_table(cfg):
 
 def shortcut_for(cfg, exe, sp1_name):
     """(keys, label) für eine SP1-Taste im Programm exe, sonst None."""
+    from .i18n import pick
     for app in (exe or "", "default"):
         sc = (cfg["shortcuts"].get(app) or {}).get(sp1_name)
         if sc:
@@ -263,7 +272,7 @@ def shortcut_for(cfg, exe, sp1_name):
                 return sc, sc
             keys = sc.get("keys", "")
             if keys:
-                return keys, sc.get("label") or keys
+                return keys, pick(sc.get("label")) or keys
     return None
 
 

@@ -30,6 +30,7 @@ no extra hardware.
 - **"Top view" mode** (tray menu): lift/press the cap to zoom, twist to rotate around the viewing axis
 - **Tray icon** with status (green = all connected, orange = half, grey = SpacePilot missing), autostart with Windows
   (no admin rights), automatic reconnect after unplugging or losing the host connection
+- **English / German** user interface, switchable in the tray menu
 - Single `.exe`, no Python needed
 
 ## Requirements
@@ -44,12 +45,13 @@ Tested by the project owner on Windows 11 with 3DxWare 10.9 (3DxWinCore 17.9) an
 1. Download `SpacePilotTray.exe` from **[Releases](../../releases)** (or from the latest run under
    **Actions → Artifacts**).
 2. Put it in a permanent folder, e.g. `C:\Tools\SpacePilotTray\` (autostart remembers this path).
-3. Start it. Once the tray icon turns green, tick **"Mit Windows starten"** (start with Windows) in the tray menu.
+3. Start it. Once the tray icon turns green, tick **"Start with Windows"** in the tray menu.
 
 `SpacePilotTray-Konsole.exe` is the same program with a console window – useful for troubleshooting
 (`--verbose`). Log file: `%APPDATA%\SpacePilotTray\log.txt`.
 
-> **Note:** the user interface (tray menu, LCD texts) is currently German.
+The user interface (tray menu, LCD texts, messages) is available in **English and German** – switch via
+**tray menu → "Language / Sprache"** (default: follows the Windows display language).
 
 ## Button mapping (default)
 3DxWare translates the buttons of each device with a fixed internal table. For the emulated SpaceMouse Pro it

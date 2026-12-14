@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 – 2026-12-14
+- English / German user interface (tray menu, tooltip, LCD, messages, 3DxWare command names),
+  switchable via tray menu "Language / Sprache"; default follows the Windows display language
+- Shortcut labels can be given per language (`{"de": ..., "en": ...}`)
+
 ## 0.4.1 – 2026-12-14
 - New LCD layout `"pairs"` (1/2 left, 3/4 middle, 5/6 right – matching the keys below the display)
 - Real photos in the README

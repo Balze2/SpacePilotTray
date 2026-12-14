@@ -240,7 +240,10 @@ class DxConfig:
             return self.text(nm)
         if action_id.startswith("RadialMenu_"):
             menu = menus.get(action_id[len("RadialMenu_"):])
-            return self.text(menu) if menu else "Radialmenü"
+            if menu:
+                return self.text(menu)
+            from .i18n import tr
+            return tr("dx.radial_menu")
         for key in ("STR_" + action_id, "STR_" + action_id.upper()):
             if key in self._strings:
                 return self._strings[key]

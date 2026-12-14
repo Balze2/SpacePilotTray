@@ -23,6 +23,7 @@ Zusätzlich:
 - **Tasten, die eine SpaceMouse Pro nicht hat**, erledigt die App selbst: Dom (dominante Achse),
   +/− (Empfindlichkeit 25 … 300 %) und Tastenkürzel je Programm für 6, L und Config
 - **Draufsicht-Modus** (Tray-Menü): Heben/Senken zoomt, Drehen dreht um die Blickachse
+- **Deutsch / Englisch** umschaltbar im Tray-Menü unter „Sprache / Language“ (Standard: Windows-Sprache)
 - **Tray-Symbol** mit Status (grün = alles verbunden, orange = halb, grau = SP1 fehlt)
 - **Autostart** per Tray-Menü („Mit Windows starten“), ohne Admin-Rechte
 - Automatisches Wiederverbinden (SP1 abziehen/anstecken, Host-Verbindung verloren)
@@ -49,11 +50,13 @@ Ohne EXE (mit Python ≥ 3.9): `pip install -r requirements.txt` und `pythonw Sp
 | Konfiguration öffnen / neu laden | `%APPDATA%\SpacePilotTray\config.json` |
 | Protokoll öffnen | `%APPDATA%\SpacePilotTray\log.txt` |
 | Mit Windows starten | Eintrag unter `HKCU\...\Run` |
+| Sprache / Language | Deutsch, English oder Automatisch (Windows-Sprache); gilt auch für die 3DxWare-Befehlsnamen |
 | Beenden | Gerät abhängen, Display „Emulation beendet“, LED aus |
 
 ## Konfiguration (`config.json`)
 Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden ergänzt.
 
+- `language`: `"auto"` (Windows-Sprache), `"de"` oder `"en"` – auch über das Tray-Menü umschaltbar
 - `axis_map`: Achszuordnung. Ausgang i (x, y, z, rx, ry, rz) bekommt SP1-Achse `axis_map[i]`
   (0 = x links/rechts, 1 = y vor/zurück, 2 = z heben/senken, 3–5 = Rotationen).
   `[0, 2, 1, 3, 5, 4]` (mit `axis_sign[4] = -1`) entspricht dem „Draufsicht-Modus“ im Tray-Menü.
