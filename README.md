@@ -48,11 +48,22 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
 - `axis_sign`: Vorzeichen für x, y, z, rx, ry, rz (`-1` dreht eine Achse um – global für alle Programme;
   pro Programm besser in den 3DxWare-Einstellungen)
 - `axis_scale`: Skalierung (SP1 liefert ca. ±500)
-- `button_map`: SP1-Taste → SpaceMouse-Pro-Taste
+- `button_map`: SP1-Taste → SpaceMouse-Pro-Taste oder eigene Aktion
   - SP1: `1`–`6`, `T`, `L`, `R`, `F`, `Esc`, `Alt`, `Shift`, `Ctrl`, `Fit`, `Panel`, `+`, `-`, `Dom`, `3D`, `Config`
-  - Pro: `Menu`, `Fit`, `T`, `L`, `R`, `F`, `Bottom`, `Back`, `RollCW`, `RollCCW`, `ISO1`, `ISO2`,
-    `1`–`10`, `Esc`, `Alt`, `Shift`, `Ctrl`, `Rotation`, `PanZoom`, `Dominant`, `Plus`, `Minus`
+  - **3DxWare wertet bei einer SpaceMouse Pro nur ihre 15 echten Tasten aus:**
+    `Menu`, `Fit`, `T`, `R`, `F`, `RollCW`, `1`–`4`, `Esc`, `Alt`, `Shift`, `Ctrl`, `Rotation`.
+    Andere Pro-Namen sind erlaubt, kommen aber nicht an.
+  - Eigene Aktionen der App: `local:dominant` (nur stärkste Achse), `local:speed+` / `local:speed-`
+    (Empfindlichkeit in den Stufen `speed_steps`), `shortcut` (Tastenkürzel aus `shortcuts`)
+  - Standard: 5 → `RollCW` (in 3DxWare frei belegbar), 6/L/Config → `shortcut`, Dom/+/− → eigene Aktionen
   - Leerer Wert `""` = Taste nicht weitergeben
+- `shortcuts`: Tastenkürzel je Programm (Prozessname klein, oder `"default"`), z. B.
+  ```json
+  "freecad.exe": { "6": {"keys": "ctrl+z", "label": "Rückgängig"}, "L": {"keys": "6", "label": "Ansicht links"} }
+  ```
+  Schreibweise: `ctrl`, `shift`, `alt`, `win` + Taste (`a`–`z`, `0`–`9`, `f1`–`f24`, `num0`–`num9`, `esc`, `enter`,
+  `tab`, `space`, `delete`, `home`, `end`, `pgup`, `pgdn`, `left`/`right`/`up`/`down`, `plus`, `minus`)
+- `speed_steps`: Empfindlichkeitsstufen in Prozent (Standard 25 … 300, Start bei 100)
 - `lcd.import_3dxware`: Beschriftung aus 3DxWare übernehmen (Standard `true`). Gelesen werden die Profile in
   `%ProgramFiles%\3Dconnexion\3DxWare\3DxWinCore\Cfg` samt Vererbung und deine Änderungen in
   `%APPDATA%\3Dconnexion\3DxWare\Cfg` (nur lesend; Änderungen in 3DxWare erscheinen beim nächsten Programmwechsel).
@@ -90,9 +101,10 @@ Die GitHub-Action testet unter Linux und Windows und baut die EXE.
 Ein Tag `v*` (z. B. `v0.1.0`) erzeugt ein Release mit den EXE-Dateien.
 
 ## Bekannte Punkte / Ideen
-- Tasten, die eine echte SpaceMouse Pro nicht hat (L, 5, 6, +/−, ISO1), werden übertragen;
-  in der 3DxWare-Oberfläche tauchen sie evtl. nicht auf → Belegung ggf. per XML in
-  `%APPDATA%\3Dconnexion\3DxWare\Cfg`
+- 3DxWare übersetzt die Tasten über eine feste Tabelle je Gerät (`HIDDev.dll`). Für die emulierte
+  SpaceMouse Pro sind das nur deren 15 Tasten; deshalb erledigt die App Dom, +/− und Tastenkürzel selbst.
+  Eine Emulation der SpaceMouse Enterprise (12 Zifferntasten) wäre denkbar, deren Tastenprotokoll ist aber
+  nicht dokumentiert.
 - FreeCAD schaltet in 3DxWare je Workbench eigene Belegungen (Button Banks) – angezeigt wird derzeit die
   Standardbelegung, weil die aktive Workbench von außen nicht sichtbar ist (Idee: kleines FreeCAD-Makro,
   das die Workbench meldet)

@@ -23,6 +23,25 @@ PRO_BUTTONS = {
     "Dominant": 28, "Plus": 29, "Minus": 30,
 }
 
+# virtuelle 3DxWare-Taste je SpaceMouse-Pro-Taste (für die Beschriftung aus 3DxWare)
+PRO_TO_V3DK = {
+    "Menu": "V3DK_MENU", "Fit": "V3DK_FIT", "T": "V3DK_TOP", "L": "V3DK_LEFT", "R": "V3DK_RIGHT",
+    "F": "V3DK_FRONT", "Bottom": "V3DK_BOTTOM", "Back": "V3DK_BACK", "RollCW": "V3DK_ROLL_CW",
+    "RollCCW": "V3DK_ROLL_CCW", "ISO1": "V3DK_ISO1", "ISO2": "V3DK_ISO2",
+    "Esc": "V3DK_ESC", "Alt": "V3DK_ALT", "Shift": "V3DK_SHIFT", "Ctrl": "V3DK_CTRL",
+    "Rotation": "V3DK_ROTATE", "PanZoom": "V3DK_PANZOOM", "Dominant": "V3DK_DOMINANT",
+    "Plus": "V3DK_PLUS", "Minus": "V3DK_MINUS",
+}
+PRO_TO_V3DK.update({str(i): "V3DK_%d" % i for i in range(1, 11)})
+
+# Aktionen, die die App selbst ausführt (die echte SpaceMouse Pro hat dafür keine Taste)
+LOCAL_ACTIONS = {
+    "local:dominant": "Dominant an/aus",
+    "local:speed+": "Empfindlichkeit +",
+    "local:speed-": "Empfindlichkeit -",
+    "shortcut": "Tastenkürzel",
+}
+
 DEFAULTS = {
     "_hinweis": "Aenderungen werden ueber das Tray-Menue 'Konfiguration neu laden' aktiv.",
     # Achszuordnung: Ausgang i (x, y, z, rx, ry, rz der SpaceMouse) bekommt SP1-Achse axis_map[i]
@@ -33,14 +52,28 @@ DEFAULTS = {
     "axis_sign": [1, 1, 1, 1, 1, 1],
     # Skalierung der Achswerte (1.0 = unverändert, SP1 liefert ca. +/-500)
     "axis_scale": 1.0,
-    # Zuordnung SP1-Taste -> SpaceMouse-Pro-Taste (Namen siehe README)
+    # Zuordnung SP1-Taste -> SpaceMouse-Pro-Taste oder eigene Aktion (Namen siehe README).
+    # 3DxWare kennt nur die 15 Tasten der echten SpaceMouse Pro; die übrigen SP1-Tasten
+    # erledigt die App selbst: "local:dominant", "local:speed+", "local:speed-", "shortcut".
     "button_map": {
-        "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6",
-        "T": "T", "L": "L", "R": "R", "F": "F",
+        "1": "1", "2": "2", "3": "3", "4": "4", "5": "RollCW", "6": "shortcut",
+        "T": "T", "L": "shortcut", "R": "R", "F": "F",
         "Esc": "Esc", "Alt": "Alt", "Shift": "Shift", "Ctrl": "Ctrl",
-        "Fit": "Fit", "Panel": "Menu", "+": "Plus", "-": "Minus",
-        "Dom": "Dominant", "3D": "Rotation", "Config": "ISO1",
+        "Fit": "Fit", "Panel": "Menu", "+": "local:speed+", "-": "local:speed-",
+        "Dom": "local:dominant", "3D": "Rotation", "Config": "shortcut",
     },
+    # Tastenkürzel für SP1-Tasten mit "shortcut", je Programm (Prozessname klein) oder "default".
+    # keys: z. B. "ctrl+z", "6", "f5", "ctrl+shift+s"; label: Text fürs Display
+    "shortcuts": {
+        "default": {},
+        "freecad.exe": {
+            "L": {"keys": "6", "label": "Ansicht links"},
+            "6": {"keys": "ctrl+z", "label": "Rückgängig"},
+            "Config": {"keys": "0", "label": "Isometrisch"},
+        },
+    },
+    # Stufen der Empfindlichkeit in Prozent (Tasten + / -)
+    "speed_steps": [25, 50, 75, 100, 125, 150, 200, 300],
     "lcd": {
         "enabled": True,
         "show_labels": True,          # Tastenbeschriftung des aktiven Programms anzeigen
@@ -82,12 +115,15 @@ def config_path():
     return os.path.join(config_dir(), "config.json")
 
 
+PER_APP_KEYS = ("labels", "app_names", "shortcuts")
+
+
 def _merge(defaults, user):
     out = copy.deepcopy(defaults)
     for k, v in (user or {}).items():
-        if k in out and isinstance(out[k], dict) and isinstance(v, dict) and k not in ("labels", "app_names"):
+        if k in out and isinstance(out[k], dict) and isinstance(v, dict) and k not in PER_APP_KEYS:
             out[k] = _merge(out[k], v)
-        elif k in ("labels", "app_names") and isinstance(v, dict):
+        elif k in PER_APP_KEYS and isinstance(v, dict):
             merged = copy.deepcopy(out[k])
             merged.update({str(kk).lower(): vv for kk, vv in v.items()})
             out[k] = merged
@@ -110,8 +146,20 @@ def validate(cfg):
     for sp1, pro in cfg["button_map"].items():
         if sp1 not in SP1_BUTTONS:
             raise ConfigError("unbekannte SP1-Taste in button_map: %r" % sp1)
-        if pro not in PRO_BUTTONS and pro not in ("", None):
-            raise ConfigError("unbekannte SpaceMouse-Pro-Taste in button_map: %r" % pro)
+        if pro not in PRO_BUTTONS and pro not in LOCAL_ACTIONS and pro not in ("", None):
+            raise ConfigError("unbekannte Zuordnung in button_map: %r" % pro)
+    from . import keys as keysmod
+    for app, table in cfg["shortcuts"].items():
+        for sp1, sc in (table or {}).items():
+            if sp1 not in SP1_BUTTONS:
+                raise ConfigError("unbekannte SP1-Taste in shortcuts[%s]: %r" % (app, sp1))
+            try:
+                keysmod.parse(sc.get("keys", "") if isinstance(sc, dict) else sc)
+            except ValueError as e:
+                raise ConfigError("shortcuts[%s][%s]: %s" % (app, sp1, e))
+    steps = cfg["speed_steps"]
+    if not steps or any(not isinstance(x, (int, float)) or x <= 0 for x in steps):
+        raise ConfigError("speed_steps muss positive Prozentwerte enthalten")
     if cfg["lcd"]["layout"] not in ("2x3", "3x2"):
         raise ConfigError("lcd.layout muss '2x3' oder '3x2' sein")
     return cfg
@@ -168,12 +216,21 @@ def set_top_view(cfg, enabled):
     return cfg
 
 
+# Belegung bis 0.3.0 für Tasten, die 3DxWare bei einer SpaceMouse Pro ignoriert
+LEGACY_BUTTONS = {"5": "5", "6": "6", "L": "L", "+": "Plus", "-": "Minus", "Dom": "Dominant", "Config": "ISO1"}
+
+
 def migrate(cfg):
     """Ältere Einstellungen auf den aktuellen Stand bringen. Gibt True zurück, wenn geändert."""
+    changed = False
     if list(cfg["axis_map"]) == LEGACY_ZOOM_LIFT_MAP:
         set_top_view(cfg, True)
-        return True
-    return False
+        changed = True
+    for k, old in LEGACY_BUTTONS.items():
+        if cfg["button_map"].get(k) == old:
+            cfg["button_map"][k] = DEFAULTS["button_map"][k]
+            changed = True
+    return changed
 
 
 def map_axes(raw6, axis_map, axis_sign, scale=1.0):
@@ -182,12 +239,30 @@ def map_axes(raw6, axis_map, axis_sign, scale=1.0):
 
 
 def build_button_table(cfg):
-    """Liste (sp1_bit, pro_bit) aus der Konfiguration."""
+    """Liste (sp1_bit, pro_bit) für Tasten, die an 3DxWare gehen."""
     table = []
     for sp1_name, pro_name in cfg["button_map"].items():
-        if pro_name:
+        if pro_name in PRO_BUTTONS:
             table.append((SP1_BUTTONS.index(sp1_name), PRO_BUTTONS[pro_name]))
     return table
+
+
+def build_local_table(cfg):
+    """{sp1_bit: (sp1_name, aktion)} für Tasten, die die App selbst ausführt."""
+    return {SP1_BUTTONS.index(k): (k, v) for k, v in cfg["button_map"].items() if v in LOCAL_ACTIONS}
+
+
+def shortcut_for(cfg, exe, sp1_name):
+    """(keys, label) für eine SP1-Taste im Programm exe, sonst None."""
+    for app in (exe or "", "default"):
+        sc = (cfg["shortcuts"].get(app) or {}).get(sp1_name)
+        if sc:
+            if isinstance(sc, str):
+                return sc, sc
+            keys = sc.get("keys", "")
+            if keys:
+                return keys, sc.get("label") or keys
+    return None
 
 
 def map_buttons(sp1_mask, table):

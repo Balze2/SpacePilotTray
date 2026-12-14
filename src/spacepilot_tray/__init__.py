@@ -1,2 +1,2 @@
 """SpacePilot Tray - alte 3Dconnexion SpacePilot (SP1) als SpaceMouse Pro nutzen."""
-__version__ = "0.3.0"
+__version__ = "0.4.0"

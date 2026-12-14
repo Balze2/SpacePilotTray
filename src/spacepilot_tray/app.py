@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from . import __version__, config as cfgmod, lcd, usbip_client, winutil
+from . import __version__, config as cfgmod, keys, lcd, usbip_client, winutil
 from .sp1 import FakeSpacePilot, SpacePilot, REP_TRANS
 from .usbip_device import UsbipServer, axes_report, buttons_report
 
@@ -50,12 +50,20 @@ class App:
                                   on_led=self._on_led, on_attached=self._on_attached,
                                   on_detached=self._on_detached)
         self.dx = None                     # 3DxWare-Belegungen (wird im Hintergrund geladen)
+        self.dominant = False
+        self._last_mask = 0
+        self._overlay = None               # (Bild, gültig bis) für kurze Statusmeldungen
+        self._overlay_timer = None
         cls = FakeSpacePilot if args.fake else SpacePilot
         self.sp = cls(self._on_axes, self._on_buttons, self._on_device)
 
     # ---------------- Konfiguration
     def _apply_cfg(self):
         self.button_table = cfgmod.build_button_table(self.cfg)
+        self.local_table = cfgmod.build_local_table(self.cfg)
+        steps = list(self.cfg["speed_steps"])
+        if getattr(self, "speed_index", None) is None or self.speed_index >= len(steps):
+            self.speed_index = min(range(len(steps)), key=lambda i: abs(steps[i] - 100))
         self.axis_sign = list(self.cfg["axis_sign"])
         self.axis_map = list(self.cfg["axis_map"])
         self.axis_scale = float(self.cfg["axis_scale"])
@@ -73,10 +81,21 @@ class App:
             winutil.message_box("Konfiguration fehlerhaft:\n%s" % e, error=True)
 
     # ---------------- Datenfluss SP1 -> Host
+    @property
+    def speed(self):
+        return self.cfg["speed_steps"][self.speed_index] / 100.0
+
     def _on_axes(self, rid, values):
         off = 0 if rid == REP_TRANS else 3
         self._raw[off:off + 3] = values
-        out = cfgmod.map_axes(self._raw, self.axis_map, self.axis_sign, self.axis_scale)
+        out = cfgmod.map_axes(self._raw, self.axis_map, self.axis_sign, self.axis_scale * self.speed)
+        if self.dominant:
+            # nur die stärkste der sechs Achsen weitergeben; beide Reports senden, damit der Rest auf 0 geht
+            top = max(range(6), key=lambda i: abs(out[i]))
+            out = [v if i == top else 0 for i, v in enumerate(out)]
+            self.server.push_report(axes_report(1, out[0:3]))
+            self.server.push_report(axes_report(2, out[3:6]))
+            return
         changed = range(off, off + 3)
         for out_rid, lo in ((1, 0), (2, 3)):       # nur Reports senden, deren Quellen sich geändert haben
             if any(self.axis_map[i] in changed for i in range(lo, lo + 3)):
@@ -95,9 +114,48 @@ class App:
             winutil.message_box("Umschalten fehlgeschlagen:\n%s" % e, error=True)
 
     def _on_buttons(self, mask):
+        pressed = mask & ~self._last_mask
+        self._last_mask = mask
         out = cfgmod.map_buttons(mask, self.button_table)
         log.debug("Tasten SP1=%06x -> Pro=%08x", mask, out)
         self.server.push_report(buttons_report(out))
+        for bit, (name, action) in self.local_table.items():
+            if pressed >> bit & 1:
+                try:
+                    self._local_action(name, action)
+                except Exception:
+                    log.exception("Aktion %s fehlgeschlagen", action)
+
+    def _local_action(self, sp1_name, action):
+        if action == "local:dominant":
+            self.dominant = not self.dominant
+            self._flash("Dominant " + ("an" if self.dominant else "aus"),
+                        "nur die stärkste Achse wirkt" if self.dominant else "alle Achsen wirken")
+        elif action in ("local:speed+", "local:speed-"):
+            steps = self.cfg["speed_steps"]
+            step = 1 if action.endswith("+") else -1
+            self.speed_index = max(0, min(len(steps) - 1, self.speed_index + step))
+            self._flash("Empfindlichkeit %d %%" % steps[self.speed_index],
+                        "Stufe %d von %d" % (self.speed_index + 1, len(steps)))
+        elif action == "shortcut":
+            sc = cfgmod.shortcut_for(self.cfg, self.current_exe, sp1_name)
+            if sc is None:
+                self._flash("Taste %s" % sp1_name, "kein Tastenkürzel hinterlegt")
+                return
+            log.info("Tastenkürzel %s -> %s (%s)", sp1_name, sc[0], self.current_exe)
+            keys.send(sc[0])
+        self.refresh_tray()
+
+    def _flash(self, title, line):
+        """Kurze Statusmeldung auf dem Display (1,5 s), danach wieder die Belegung."""
+        log.info("%s - %s", title, line)
+        self._overlay = (lcd.render_status(title, line, ""), time.time() + 1.5)
+        self.update_display()
+        if self._overlay_timer is not None:
+            self._overlay_timer.cancel()
+        self._overlay_timer = threading.Timer(1.6, self.update_display)
+        self._overlay_timer.daemon = True
+        self._overlay_timer.start()
 
     def _on_led(self, on):
         if self.cfg.get("led_follow_driver", True):
@@ -168,6 +226,10 @@ class App:
         if not self.cfg["lcd"]["enabled"]:
             return
         with self._display_lock:
+            if self._overlay is not None and time.time() < self._overlay[1]:
+                self.sp.show(self._overlay[0])
+                return
+            self._overlay = None
             if not self.server.attached:
                 img = lcd.render_status("SpaceMouse Pro (Emu)", "Host: " + self.host_state,
                                         "SpacePilot Tray " + __version__)
@@ -179,16 +241,31 @@ class App:
             self.sp.show(img)
 
     def labels_for(self, exe):
-        """(Kopfzeile, [6 Beschriftungen]): eigene Einträge vor importierten 3DxWare-Belegungen."""
-        dx_name, dx_labels = None, [""] * 6
+        """(Kopfzeile, [6 Beschriftungen]) für die SP1-Tasten 1-6.
+
+        Reihenfolge: eigener Text in labels > Tastenkürzel/eigene Aktion > Belegung aus 3DxWare.
+        """
+        dx_name, dx_labels = None, {}
         if self.dx is not None and self.cfg["lcd"].get("import_3dxware", True):
             try:
-                dx_name, dx_labels = self.dx.labels_1_to_6(exe or None)
+                dx_name, dx_labels = self.dx.resolve(exe or None)
             except Exception:
                 log.exception("3DxWare-Belegung nicht lesbar")
         own = self.cfg["labels"].get(exe) or self.cfg["labels"].get("default") or []
         own = (list(own) + [""] * 6)[:6]
-        labels = [o if o else d for o, d in zip(own, dx_labels)]
+        labels = []
+        for i in range(6):
+            sp1 = str(i + 1)
+            target = self.cfg["button_map"].get(sp1, "")
+            if own[i]:
+                labels.append(own[i])
+            elif target == "shortcut":
+                sc = cfgmod.shortcut_for(self.cfg, exe, sp1)
+                labels.append(sc[1] if sc else "")
+            elif target in cfgmod.LOCAL_ACTIONS:
+                labels.append(cfgmod.LOCAL_ACTIONS[target])
+            else:
+                labels.append(dx_labels.get(cfgmod.PRO_TO_V3DK.get(target, ""), ""))
         title = (self.cfg["app_names"].get(exe) or dx_name
                  or (exe[:-4] if exe.endswith(".exe") else exe) or "SpacePilot")
         return title, labels
@@ -221,7 +298,10 @@ class App:
     # ---------------- Tray
     def status_text(self):
         dev = "verbunden" if self.sp.connected else "nicht gefunden"
-        return "SpacePilot: %s | Host: %s" % (dev, self.host_state)
+        extra = " | %d %%" % round(self.speed * 100)
+        if self.dominant:
+            extra += " | Dominant"
+        return "SpacePilot: %s | Host: %s%s" % (dev, self.host_state, extra)
 
     def refresh_tray(self):
         if self.icon is None:

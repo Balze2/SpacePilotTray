@@ -34,15 +34,46 @@ def test_invalid_button_rejected(tmp_path):
 
 def test_default_button_mapping():
     table = c.build_button_table(c.DEFAULTS)
+    local = c.build_local_table(c.DEFAULTS)
     sp1 = lambda name: 1 << c.SP1_BUTTONS.index(name)
     pro = lambda name: 1 << c.PRO_BUTTONS[name]
     assert c.map_buttons(sp1("1"), table) == pro("1")
     assert c.map_buttons(sp1("Panel"), table) == pro("Menu")
-    assert c.map_buttons(sp1("Dom") | sp1("Fit"), table) == pro("Dominant") | pro("Fit")
-    assert c.map_buttons(0, table) == 0
-    # alle 21 SP1-Tasten sind belegt und landen auf verschiedenen Pro-Bits
+    assert c.map_buttons(sp1("5"), table) == pro("RollCW")
+    # Tasten, die eine SpaceMouse Pro nicht hat, gehen nicht an 3DxWare, sondern an die App
+    assert c.map_buttons(sp1("Dom") | sp1("Fit"), table) == pro("Fit")
+    assert {name: act for name, act in local.values()} == {
+        "6": "shortcut", "L": "shortcut", "Config": "shortcut",
+        "+": "local:speed+", "-": "local:speed-", "Dom": "local:dominant"}
+    # nur echte SpaceMouse-Pro-Tasten werden an 3DxWare geschickt
+    pro_bits = {0, 1, 2, 4, 5, 8, 12, 13, 14, 15, 22, 23, 24, 25, 26}
     outs = [c.map_buttons(1 << i, table) for i in range(21)]
-    assert all(outs) and len(set(outs)) == 21
+    assert {o.bit_length() - 1 for o in outs if o} <= pro_bits
+    assert len([o for o in outs if o]) == 15
+
+
+def test_legacy_button_map_is_migrated(tmp_path):
+    p = tmp_path / "config.json"
+    old = copy.deepcopy(c.DEFAULTS["button_map"])
+    old.update(c.LEGACY_BUTTONS)
+    old["3D"] = "Rotation"
+    old["Config"] = "Fit"                     # vom Nutzer geändert -> bleibt
+    p.write_text(json.dumps({"button_map": old}), encoding="utf-8")
+    cfg = c.load(str(p))
+    assert cfg["button_map"]["5"] == "RollCW" and cfg["button_map"]["Dom"] == "local:dominant"
+    assert cfg["button_map"]["Config"] == "Fit"
+
+
+def test_shortcut_lookup_and_validation(tmp_path):
+    cfg = copy.deepcopy(c.DEFAULTS)
+    assert c.shortcut_for(cfg, "freecad.exe", "6") == ("ctrl+z", "Rückgängig")
+    assert c.shortcut_for(cfg, "notepad.exe", "6") is None
+    cfg["shortcuts"]["default"] = {"6": {"keys": "ctrl+s", "label": "Speichern"}}
+    assert c.shortcut_for(cfg, "notepad.exe", "6") == ("ctrl+s", "Speichern")
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"shortcuts": {"x.exe": {"6": {"keys": "ctrl+gibtsnicht"}}}}), encoding="utf-8")
+    with pytest.raises(c.ConfigError):
+        c.load(str(p))
 
 
 def test_sp1_bit_order_matches_measurement():

@@ -126,3 +126,69 @@ def test_quit_returns_immediately_and_finishes(tmp_path, monkeypatch):
     assert a._done.wait(10)
     assert FakeIcon.stopped
     a.quit()                                  # zweimal beenden ist harmlos
+
+
+def _app(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    a = appmod.App(appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False))
+    a.sp.show = lambda img: None
+    return a
+
+
+def test_speed_and_dominant_buttons(tmp_path, monkeypatch):
+    a = _app(tmp_path, monkeypatch)
+    sent = []
+    a.server.push_report = sent.append
+    bit = lambda n: 1 << c.SP1_BUTTONS.index(n)
+    assert a.speed == 1.0
+    a._on_buttons(bit("+")); a._on_buttons(0)
+    assert a.speed == 1.25
+    a._on_buttons(bit("-")); a._on_buttons(0); a._on_buttons(bit("-")); a._on_buttons(0)
+    assert a.speed == 0.75
+    for _ in range(20):                      # nicht unter die kleinste Stufe
+        a._on_buttons(bit("-")); a._on_buttons(0)
+    assert a.speed == 0.25
+    a.speed_index = 3
+    # Taste halten löst nur einmal aus
+    a._on_buttons(bit("+")); a._on_buttons(bit("+")); a._on_buttons(0)
+    assert a.speed == 1.25
+    # Dom, Empfindlichkeit und Tastenkürzel gehen nicht an 3DxWare
+    assert all(struct.unpack("<BI", r)[1] == 0 for r in sent if r[0] == 3)
+    a.speed_index = 3
+    a._on_buttons(bit("Dom")); a._on_buttons(0)
+    assert a.dominant
+    sent.clear()
+    a._on_axes(1, (100, -300, 20))
+    a._on_axes(2, (50, 10, 0))
+    t = struct.unpack("<B3h", sent[-2]); r = struct.unpack("<B3h", sent[-1])
+    assert t == (1, 0, -300, 0) and r == (2, 0, 0, 0)
+    assert "Dominant" in a.status_text()
+
+
+def test_shortcut_button_sends_keys(tmp_path, monkeypatch):
+    a = _app(tmp_path, monkeypatch)
+    a.server.push_report = lambda r: None
+    sent = []
+    monkeypatch.setattr(appmod.keys, "send", sent.append)
+    a.current_exe = "freecad.exe"
+    bit = lambda n: 1 << c.SP1_BUTTONS.index(n)
+    a._on_buttons(bit("6")); a._on_buttons(0)
+    a._on_buttons(bit("L")); a._on_buttons(0)
+    a.current_exe = "notepad.exe"
+    a._on_buttons(bit("6")); a._on_buttons(0)      # nichts hinterlegt -> nur Hinweis
+    assert sent == ["ctrl+z", "6"]
+
+
+def test_labels_combine_3dxware_and_shortcuts(tmp_path, monkeypatch):
+    a = _app(tmp_path, monkeypatch)
+
+    class Dx:
+        def resolve(self, exe):
+            return "FreeCAD", {"V3DK_1": "New", "V3DK_ROLL_CW": "Roll", "V3DK_5": "Addon"}
+    a.dx = Dx()
+    title, labels = a.labels_for("freecad.exe")
+    assert title == "FreeCAD"
+    assert labels == ["New", "", "", "", "Roll", "Rückgängig"]
+    a.cfg["button_map"]["2"] = "local:speed+"
+    assert a.labels_for("freecad.exe")[1][1] == "Empfindlichkeit +"
