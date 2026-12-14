@@ -116,7 +116,7 @@ python SpacePilotTray.py --fake --no-tray --verbose   # ohne SP1, Testbewegungen
 python tools/hid_probe.py record 30                   # SP1-Rohdaten anzeigen
 ```
 Die GitHub-Action testet unter Linux und Windows und baut die EXE.
-Ein Tag `v*` (z. B. `v0.1.0`) erzeugt ein Release mit den EXE-Dateien.
+Wird auf GitHub ein Release veröffentlicht, hängt die Action die EXE-Dateien automatisch an.
 
 ## Bekannte Punkte / Ideen
 - 3DxWare übersetzt die Tasten über eine feste Tabelle je Gerät (`HIDDev.dll`). Für die emulierte

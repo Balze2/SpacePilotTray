@@ -113,8 +113,8 @@ python -m pytest                                       # runs on Linux too, no h
 python SpacePilotTray.py --fake --no-tray --verbose    # without a SpacePilot (synthetic motion)
 python tools/hid_probe.py record 30                    # show raw SP1 reports
 ```
-GitHub Actions run the tests on Linux and Windows and build both EXEs. Publishing a release with a tag `v*`
-attaches the EXEs to it.
+GitHub Actions run the tests on Linux and Windows and build both EXEs. Publishing a GitHub release
+attaches the EXEs to it automatically.
 
 ## How this project was made
 **SpacePilot Tray was developed by Claude (model: Claude Opus 5.5), an AI model by
