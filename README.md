@@ -1,116 +1,137 @@
 # SpacePilot Tray
 
-Macht eine alte **3Dconnexion SpacePilot (SP1, 046d:c625)** unter Windows 10/11 mit dem
-**aktuellen 3DxWare 10.9** nutzbar. Die SP1 wird seit 3DxWare 10.5 nicht mehr erkannt –
-die App liest sie direkt per HID aus und gibt sie über **USB/IP** als **SpaceMouse Pro (046d:c62b)** aus.
-Damit funktionieren FreeCAD 1.x, Onshape, Fusion usw. wie mit einer aktuellen 3D-Maus.
+**Use an old 3Dconnexion SpacePilot (SP1, USB `046d:c625`) on Windows 10/11 with the current 3DxWare 10 driver –
+including its LCD, LED ring and all 21 buttons.**
 
-Zusätzlich:
-- **Display** der SP1 zeigt Status und die Beschriftung der Tasten 1–6 für das aktive Programm –
-  automatisch aus der **3DxWare-Tastenbelegung** übernommen (Standardprofile + eigene Änderungen, deutsche Texte)
-- **LED-Ring** folgt dem LED-Befehl des 3DxWare-Treibers
-- **Tray-Symbol** mit Status (grün = alles verbunden, orange = halb, grau = SP1 fehlt)
-- **Autostart** per Tray-Menü („Mit Windows starten“), ohne Admin-Rechte
-- Automatisches Wiederverbinden (SP1 abziehen/anstecken, Host-Verbindung verloren)
+[Deutsche Version → README.de.md](README.de.md)
 
-## Voraussetzungen
-1. [usbip-win2](https://github.com/vadimgrn/usbip-win2) installiert (Neustart nach der Installation)
-2. 3DxWare 10 (aktuell) installiert
-3. SpacePilot SP1 per USB angeschlossen
+> 🤖 **This project was developed by Claude, an AI model made by Anthropic.**
+> See [How this project was made](#how-this-project-was-made).
+
+<p align="center">
+  <img src="docs/img/lcd-freecad.png" alt="SpacePilot LCD showing the FreeCAD button assignments" width="560">
+</p>
+
+3Dconnexion dropped the original SpacePilot in 3DxWare 10.5. Newer applications (FreeCAD 1.x, Onshape,
+Fusion, …) only talk to the current driver, so the device became a paperweight.
+SpacePilot Tray reads the SP1 directly over HID and presents it to Windows – via **USB/IP** – as a
+**SpaceMouse Pro (`046d:c62b`)**, which 3DxWare fully supports. No kernel driver of its own, no test signing,
+no extra hardware.
+
+## Features
+- **6DoF navigation through the current 3DxWare** – every app that supports a SpaceMouse Pro works
+- **LCD (240×64)** shows connection status and the labels of buttons 1–6 for the application in the
+  foreground – **imported automatically from your 3DxWare button configuration** (defaults + your own changes)
+- **LED ring** follows the driver's LED command
+- **Buttons a SpaceMouse Pro doesn't have** are handled by the app itself:
+  `Dom` (dominant axis), `+`/`−` (sensitivity 25 … 300 %), and per-application keyboard shortcuts for `6`, `L`, `Config`
+- **"Top view" mode** (tray menu): lift/press the cap to zoom, twist to rotate around the viewing axis
+- **Tray icon** with status (green = all connected, orange = half, grey = SpacePilot missing), autostart with Windows
+  (no admin rights), automatic reconnect after unplugging or losing the host connection
+- Single `.exe`, no Python needed
+
+## Requirements
+1. Windows 10/11 (x64)
+2. [usbip-win2](https://github.com/vadimgrn/usbip-win2) (signed USB/IP driver) – reboot after installing
+3. Current 3DxWare 10 from 3Dconnexion
+4. The SpacePilot (SP1) connected via USB
+
+Tested by the project owner on Windows 11 with 3DxWare 10.9 (3DxWinCore 17.9) and FreeCAD 1.x.
 
 ## Installation
-- Unter **Actions → letzter Lauf → Artifacts** oder unter **Releases** `SpacePilotTray.exe` herunterladen
-  und an einen festen Ort legen (z. B. `C:\Tools\SpacePilotTray\`).
-- Starten, im Tray-Menü **„Mit Windows starten“** anhaken.
-- `SpacePilotTray-Konsole.exe` ist dieselbe App mit Konsolenfenster – zur Fehlersuche.
+1. Download `SpacePilotTray.exe` from **[Releases](../../releases)** (or from the latest run under
+   **Actions → Artifacts**).
+2. Put it in a permanent folder, e.g. `C:\Tools\SpacePilotTray\` (autostart remembers this path).
+3. Start it. Once the tray icon turns green, tick **"Mit Windows starten"** (start with Windows) in the tray menu.
 
-Ohne EXE (mit Python ≥ 3.9): `pip install -r requirements.txt` und `pythonw SpacePilotTray.py`.
+`SpacePilotTray-Konsole.exe` is the same program with a console window – useful for troubleshooting
+(`--verbose`). Log file: `%APPDATA%\SpacePilotTray\log.txt`.
 
-## Tray-Menü
-| Eintrag | Funktion |
-|---|---|
-| Status | SpacePilot verbunden? Host (usbip/3DxWare) verbunden? |
-| Neu verbinden | usbip detach + attach |
-| Draufsicht-Modus | Kappe wie eine Draufsicht benutzen: Heben/Senken zoomt, vor/zurück verschiebt senkrecht, Drehen dreht um die Blickachse, seitlich Kippen um die Senkrechte (wird gespeichert) |
-| Konfiguration öffnen / neu laden | `%APPDATA%\SpacePilotTray\config.json` |
-| Protokoll öffnen | `%APPDATA%\SpacePilotTray\log.txt` |
-| Mit Windows starten | Eintrag unter `HKCU\...\Run` |
-| Beenden | Gerät abhängen, Display „Emulation beendet“, LED aus |
+> **Note:** the user interface (tray menu, LCD texts) is currently German.
 
-## Konfiguration (`config.json`)
-Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden ergänzt.
+## Button mapping (default)
+3DxWare translates the buttons of each device with a fixed internal table. For the emulated SpaceMouse Pro it
+only evaluates the Pro's 15 physical buttons – so the SP1's extra buttons are handled locally:
 
-- `axis_map`: Achszuordnung. Ausgang i (x, y, z, rx, ry, rz) bekommt SP1-Achse `axis_map[i]`
-  (0 = x links/rechts, 1 = y vor/zurück, 2 = z heben/senken, 3–5 = Rotationen).
-  `[0, 2, 1, 3, 5, 4]` (mit `axis_sign[4] = -1`) entspricht dem „Draufsicht-Modus“ im Tray-Menü.
-  Standard (`[0, 1, 2, 3, 4, 5]`) ist das Verhalten einer echten SpaceMouse: 3DxWare bezieht alles auf den Bildschirm,
-  Drehen der Kappe dreht um die senkrechte Bildschirmachse.
-- `axis_sign`: Vorzeichen für x, y, z, rx, ry, rz (`-1` dreht eine Achse um – global für alle Programme;
-  pro Programm besser in den 3DxWare-Einstellungen)
-- `axis_scale`: Skalierung (SP1 liefert ca. ±500)
-- `button_map`: SP1-Taste → SpaceMouse-Pro-Taste oder eigene Aktion
-  - SP1: `1`–`6`, `T`, `L`, `R`, `F`, `Esc`, `Alt`, `Shift`, `Ctrl`, `Fit`, `Panel`, `+`, `-`, `Dom`, `3D`, `Config`
-  - **3DxWare wertet bei einer SpaceMouse Pro nur ihre 15 echten Tasten aus:**
-    `Menu`, `Fit`, `T`, `R`, `F`, `RollCW`, `1`–`4`, `Esc`, `Alt`, `Shift`, `Ctrl`, `Rotation`.
-    Andere Pro-Namen sind erlaubt, kommen aber nicht an.
-  - Eigene Aktionen der App: `local:dominant` (nur stärkste Achse), `local:speed+` / `local:speed-`
-    (Empfindlichkeit in den Stufen `speed_steps`), `shortcut` (Tastenkürzel aus `shortcuts`)
-  - Standard: 5 → `RollCW` (in 3DxWare frei belegbar), 6/L/Config → `shortcut`, Dom/+/− → eigene Aktionen
-  - Leerer Wert `""` = Taste nicht weitergeben
-- `shortcuts`: Tastenkürzel je Programm (Prozessname klein, oder `"default"`), z. B.
-  ```json
-  "freecad.exe": { "6": {"keys": "ctrl+z", "label": "Rückgängig"}, "L": {"keys": "6", "label": "Ansicht links"} }
-  ```
-  Schreibweise: `ctrl`, `shift`, `alt`, `win` + Taste (`a`–`z`, `0`–`9`, `f1`–`f24`, `num0`–`num9`, `esc`, `enter`,
-  `tab`, `space`, `delete`, `home`, `end`, `pgup`, `pgdn`, `left`/`right`/`up`/`down`, `plus`, `minus`)
-- `speed_steps`: Empfindlichkeitsstufen in Prozent (Standard 25 … 300, Start bei 100)
-- `lcd.import_3dxware`: Beschriftung aus 3DxWare übernehmen (Standard `true`). Gelesen werden die Profile in
-  `%ProgramFiles%\3Dconnexion\3DxWare\3DxWinCore\Cfg` samt Vererbung und deine Änderungen in
-  `%APPDATA%\3Dconnexion\3DxWare\Cfg` (nur lesend; Änderungen in 3DxWare erscheinen beim nächsten Programmwechsel).
-- `labels`: eigene Beschriftung der Tasten 1–6 je Programm, Schlüssel = Prozessname klein (`"freecad.exe"`),
-  `"default"` für alle anderen. Nicht leere Einträge überschreiben die importierte Beschriftung.
-  Die Beschriftung ist nur Anzeige – die Funktion legst du in 3DxWare fest.
-- `app_names`: Anzeigename je Prozess für die Kopfzeile
-- `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6) oder `"3x2"` (oben 1–3, unten 4–6)
-- `usbip`: Pfad zu `usbip.exe` (leer = automatisch), Port, busid, `auto_attach`
+| SP1 button | goes to | |
+|---|---|---|
+| 1–4, T, R, F, Fit, Esc, Alt, Shift, Ctrl | 3DxWare (same button on the Pro) | assign in 3DxWare as usual |
+| Panel | 3DxWare: Menu | opens the 3Dconnexion settings |
+| 3D | 3DxWare: Rotation on/off | |
+| 5 | 3DxWare: Roll | freely assignable in 3DxWare |
+| 6, L, Config | keyboard shortcut per application | e.g. FreeCAD: `Ctrl+Z`, `6` (left view), `0` (isometric) |
+| Dom | app: dominant mode | only the strongest axis is passed on |
+| + / − | app: sensitivity | 25 / 50 / 75 / 100 / 125 / 150 / 200 / 300 % |
 
-Beispiel:
-```json
-"labels": {
-  "default": ["", "", "", "", "", ""],
-  "freecad.exe": ["Skizze", "Block", "Tasche", "Verrund.", "Messen", "Ansicht"]
-}
+Everything is configurable in `%APPDATA%\SpacePilotTray\config.json` (created on first start; reload via
+tray menu). See the [German README](README.de.md#konfiguration-configjson) for all options.
+
+## How it works
 ```
-
-## Wie es funktioniert
+SpacePilot SP1 --HID--> SpacePilotTray --USB/IP (127.0.0.1:3240)--> usbip-win2 --> "SpaceMouse Pro" --> 3DxWare --> FreeCAD, ...
+      ^  LCD / LED (feature / output reports)                                              |
+      +--------------------------------------- LED command (output report 4) <-------------+
 ```
-SpacePilot SP1 --HID--> SpacePilotTray --USB/IP (127.0.0.1:3240)--> usbip-win2 --> "SpaceMouse Pro" --> 3DxWare --> FreeCAD ...
-     ^  LCD/LED (Feature/Output-Reports)                                                 |
-     +----------------------------------------- LED-Befehl (Output-Report 4) <------------+
-```
-Details zum Protokoll der SP1: [docs/HID_SpacePilot_SP1.md](docs/HID_SpacePilot_SP1.md)
+- **HID access** with plain `ctypes` (SetupAPI / hid.dll), no third-party HID library
+- **USB/IP server** (protocol 1.1.1) emulating a full-speed HID device with SpaceMouse Pro descriptors;
+  it listens on `127.0.0.1` only
+- **LCD** via the SP1's feature reports; only changed columns are transmitted (a full frame takes ~2.4 s,
+  a label change a fraction of that)
+- **3DxWare import**: reads (read-only) the profiles in `%ProgramFiles%\3Dconnexion\3DxWare\3DxWinCore\Cfg`
+  with their inheritance chain, your changes in `%APPDATA%\3Dconnexion\3DxWare\Cfg`, and the localized names
 
-## Entwicklung
+Protocol details of the SP1 (report formats, button bits, axis directions, LCD):
+[docs/HID_SpacePilot_SP1.md](docs/HID_SpacePilot_SP1.md)
+
+## Limitations
+- Only the SpacePilot SP1 (`046d:c625`) is supported. Other legacy devices would need their own mapping.
+- FreeCAD switches button banks per workbench inside 3DxWare; the LCD shows the default bank because the
+  active workbench isn't visible from outside.
+- Emulating a SpaceMouse Enterprise (12 number keys) would let 3DxWare handle buttons 5/6 directly, but its
+  button protocol is undocumented.
+- Tested on a single setup so far – feedback via issues is very welcome.
+
+## Related projects
+- [SpacePilotBridge](https://github.com/Rendermaster69/SpacePilotBridge) – same goal (SP1 → virtual SpaceMouse
+  for 3DxWare) with a different virtual-driver approach, LCD widgets and per-app control profiles
+- [spacepilot-bridge](https://github.com/dewi-ny-je/spacepilot-bridge) – hardware bridge on an RP2040 board
+- [spacepilot-windows](https://github.com/dewi-ny-je/spacepilot-windows) – Windows port of the *axial* driver,
+  replacing 3DxWare altogether
+- [USB-Emulation](https://github.com/arpruss/USB-Emulation) – Spaceball 4000 via USB/IP (Python), an early proof
+  that 3DxWare accepts USB/IP-emulated devices
+- [3dxdisp](https://github.com/jtsiomb/3dxdisp) – the SpacePilot LCD protocol this project builds on
+- [spacenavd](https://github.com/FreeSpacenav/spacenavd) – the open-source driver for Linux/BSD
+
+## Development
 ```
 pip install -r requirements-dev.txt
-python -m pytest            # läuft auch unter Linux (ohne Hardware)
-python SpacePilotTray.py --fake --no-tray --verbose   # ohne SP1, Testbewegungen
-python tools/hid_probe.py record 30                   # SP1-Rohdaten anzeigen
+python -m pytest                                       # runs on Linux too, no hardware needed
+python SpacePilotTray.py --fake --no-tray --verbose    # without a SpacePilot (synthetic motion)
+python tools/hid_probe.py record 30                    # show raw SP1 reports
 ```
-Die GitHub-Action testet unter Linux und Windows und baut die EXE.
-Ein Tag `v*` (z. B. `v0.1.0`) erzeugt ein Release mit den EXE-Dateien.
+GitHub Actions run the tests on Linux and Windows and build both EXEs. Publishing a release with a tag `v*`
+attaches the EXEs to it.
 
-## Bekannte Punkte / Ideen
-- 3DxWare übersetzt die Tasten über eine feste Tabelle je Gerät (`HIDDev.dll`). Für die emulierte
-  SpaceMouse Pro sind das nur deren 15 Tasten; deshalb erledigt die App Dom, +/− und Tastenkürzel selbst.
-  Eine Emulation der SpaceMouse Enterprise (12 Zifferntasten) wäre denkbar, deren Tastenprotokoll ist aber
-  nicht dokumentiert.
-- FreeCAD schaltet in 3DxWare je Workbench eigene Belegungen (Button Banks) – angezeigt wird derzeit die
-  Standardbelegung, weil die aktive Workbench von außen nicht sichtbar ist (Idee: kleines FreeCAD-Makro,
-  das die Workbench meldet)
-- LCD-Lauflängenkodierung (Report 0x0E) für noch schnellere Updates
-- 3DxWare fragt den Produktnamen sehr häufig ab (~60/s) – harmlos, wird nicht protokolliert
+## How this project was made
+**SpacePilot Tray was developed by Claude (model: Claude Opus 5.5), an AI model by
+[Anthropic](https://www.anthropic.com), in a chat conversation with the repository owner over two evenings in
+December 2026.**
 
-## Lizenz
-MIT. LCD-Protokoll nach [3dxdisp](https://github.com/jtsiomb/3dxdisp) (MIT).
-3Dconnexion, SpacePilot und SpaceMouse sind Marken von 3Dconnexion; dieses Projekt steht in keiner Verbindung zu 3Dconnexion.
+- **Claude** did the analysis and engineering: researching the driver situation, writing the HID capture tools,
+  decoding the SP1's report formats, button bits and axis directions from the owner's captures, the USB/IP
+  device emulation, the LCD encoder, the 3DxWare configuration import, the tray application, the tests,
+  the CI pipeline and this documentation.
+- **The repository owner** owns the SpacePilot, defined the goals, ran every test on real hardware and reported
+  back what worked and what didn't (e.g. axis directions, buttons 5/6, shutting down from the tray).
+
+The code was written by an AI and tested on one real setup. Review it like any other third-party code before
+relying on it – and please report problems via issues.
+
+## Disclaimer
+This project is not affiliated with, endorsed by or supported by 3Dconnexion or Logitech.
+3Dconnexion, SpacePilot and SpaceMouse are trademarks of their respective owners. The app emulates a
+SpaceMouse Pro purely for interoperability with a device you own. No 3Dconnexion software or files are
+included in this repository; the app only reads your locally installed 3DxWare configuration.
+
+## License
+[MIT](LICENSE). The LCD protocol follows [3dxdisp](https://github.com/jtsiomb/3dxdisp) (MIT).

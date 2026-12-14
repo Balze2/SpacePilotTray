@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.4.0 – 2026-12-14
+- Button 5 → SpaceMouse Pro "Roll" (3DxWare only evaluates the Pro's 15 physical buttons)
+- Dom (dominant axis) and +/− (sensitivity, 25–300 %) handled by the app, with short LCD feedback
+- Per-application keyboard shortcuts for buttons 6, L and Config (`shortcuts` in `config.json`)
+- Existing configurations are migrated automatically
+
+## 0.3.0 – 2026-12-14
+- LCD labels for buttons 1–6 imported from the 3DxWare configuration (installed profiles with inheritance,
+  user changes, localized names)
+
+## 0.2.2 – 2026-12-14
+- "Top view" mode also swaps the rotation axes (twist = rotate around the viewing axis)
+
+## 0.2.1 – 2026-12-14
+- Quitting from the tray menu reliably ends the process
+
+## 0.2.0 – 2026-12-14
+- Configurable axis mapping (`axis_map`) and tray switch for zooming by lifting/pressing the cap
+
+## 0.1.0 – 2026-12-14
+- First version: SP1 → SpaceMouse Pro via USB/IP, LCD status/labels, LED ring, tray icon, autostart,
+  automatic reconnect, CI build of the EXE
