@@ -87,10 +87,21 @@ SpacePilot SP1 --HID--> SpacePilotTray --USB/IP (127.0.0.1:3240)--> usbip-win2 -
 Protocol details of the SP1 (report formats, button bits, axis directions, LCD):
 [docs/HID_SpacePilot_SP1.md](docs/HID_SpacePilot_SP1.md)
 
+## Show the active FreeCAD workbench on the LCD
+1. Copy the folder `freecad/SpacePilotTrayBridge` to `%APPDATA%\FreeCAD\Mod\` and restart FreeCAD
+   (the path is printed by `App.getUserAppDataDir()` in FreeCAD's Python console).
+2. Start SpacePilotTray. FreeCAD sends `workbench:<Name>` as a UDP datagram to `127.0.0.1:3241` on every
+   workbench change and every 5 s. Both ports must match (`PORT` in `InitGui.py`, `workbench.port` in `config.json`).
+3. Test without FreeCAD: `python tools/send_workbench.py SketcherWorkbench` (FreeCAD must be the foreground window).
+
+The workbench name is the same ID FreeCAD gives 3DxWare and the `ButtonBank` ID in `FreeCAD_Navlib.xml`.
+Buttons that a bank does not define stay blank on the LCD.
+
 ## Limitations
 - Only the SpacePilot SP1 (`046d:c625`) is supported. Other legacy devices would need their own mapping.
-- FreeCAD switches button banks per workbench inside 3DxWare; the LCD shows the default bank because the
-  active workbench isn't visible from outside.
+- FreeCAD switches button banks per workbench inside 3DxWare (navlib property `commands.activeSet`), which is
+  not visible from outside. Install the FreeCAD module in `freecad/SpacePilotTrayBridge` (see below) so the LCD
+  can follow the workbench; without it the LCD shows the `Default` bank.
 - Emulating a SpaceMouse Enterprise (12 number keys) would let 3DxWare handle buttons 5/6 directly, but its
   button protocol is undocumented.
 - Tested on a single setup so far – feedback via issues is very welcome.

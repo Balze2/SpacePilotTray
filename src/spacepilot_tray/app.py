@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from . import __version__, config as cfgmod, i18n, keys, lcd, usbip_client, winutil
+from . import __version__, config as cfgmod, i18n, keys, lcd, usbip_client, winutil, workbench
 from .i18n import tr
 from .sp1 import FakeSpacePilot, SpacePilot, REP_TRANS
 from .usbip_device import UsbipServer, axes_report, buttons_report
@@ -43,6 +43,9 @@ class App:
         self.host_state = "host.waiting"
         self.usbip_port = None
         self.current_exe = None
+        self.current_wb = None             # zuletzt gemeldeter FreeCAD-Arbeitsbereich (z. B. "SketcherWorkbench")
+        self._wb_time = 0.0
+        self.wb_listener = None
         self.icon = None
         self._attach_now = threading.Event()
         self._display_lock = threading.Lock()
@@ -260,15 +263,58 @@ class App:
                 img = lcd.render_status("SpaceMouse Pro (Emu)", tr("lcd.active"), "")
             self.sp.show(img)
 
+    # ---------------- Arbeitsbereich
+    def bank_for(self, exe):
+        """ButtonBank fuer das Programm im Vordergrund: aktueller Arbeitsbereich oder None (= Default)."""
+        wb = self.cfg["workbench"]
+        if not wb["enabled"] or not self.current_wb or (exe or "") not in [a.lower() for a in wb["apps"]]:
+            return None
+        if time.time() - self._wb_time > wb["ttl"]:
+            return None                    # FreeCAD meldet sich nicht mehr (beendet?)
+        return self.current_wb
+
+    def on_workbench(self, name):
+        """Meldung vom FreeCAD-Modul: Arbeitsbereich ist jetzt `name`."""
+        changed = name != self.current_wb
+        self.current_wb = name
+        self._wb_time = time.time()
+        if changed:
+            log.info("FreeCAD-Arbeitsbereich: %s", name)
+            if self.server.attached and self.cfg["lcd"]["show_labels"]:
+                self.update_display()
+
+    def _start_workbench_listener(self):
+        wb = self.cfg["workbench"]
+        if not wb["enabled"] or self.wb_listener is not None:
+            return
+        listener = workbench.WorkbenchListener(wb["host"], wb["port"], self.on_workbench)
+        if listener.start():
+            self.wb_listener = listener
+
+    def _wb_expiry_loop(self):
+        """Nach Ablauf der TTL das Display auf die Standardbelegung zuruecksetzen."""
+        shown = None
+        while not self.quitting:
+            cur = self.bank_for((self.current_exe or "").lower())
+            if cur != shown:
+                if shown is not None and cur is None and self.server.attached:
+                    self.update_display()
+                shown = cur
+            time.sleep(1.0)
+
     def labels_for(self, exe):
         """(Kopfzeile, [6 Beschriftungen]) für die SP1-Tasten 1-6.
 
         Reihenfolge: eigener Text in labels > Tastenkürzel/eigene Aktion > Belegung aus 3DxWare.
         """
         dx_name, dx_labels = None, {}
+        bank = self.bank_for(exe)
         if self.dx is not None and self.cfg["lcd"].get("import_3dxware", True):
             try:
-                dx_name, dx_labels = self.dx.resolve(exe or None)
+                if bank:
+                    dx_name, dx_labels = self.dx.resolve(exe or None, bank=bank)
+                else:
+                    dx_name, dx_labels = self.dx.resolve(exe or None)
             except Exception:
                 log.exception("3DxWare-Belegung nicht lesbar")
         own = self.cfg["labels"].get(exe) or self.cfg["labels"].get("default") or []
@@ -288,6 +334,8 @@ class App:
                 labels.append(dx_labels.get(cfgmod.PRO_TO_V3DK.get(target, ""), ""))
         title = (self.cfg["app_names"].get(exe) or dx_name
                  or (exe[:-4] if exe.endswith(".exe") else exe) or "SpacePilot")
+        if bank and self.cfg["workbench"].get("show_in_title", True):
+            title = "%s - %s" % (title, workbench.short_name(bank))
         return title, labels
 
     def _load_dxcfg(self):
@@ -356,8 +404,9 @@ class App:
             raise SystemExit(1)
         self.sp.start()
         self.update_display()
+        self._start_workbench_listener()
         for name, fn in (("attach", self._attach_loop), ("foreground", self._foreground_loop),
-                         ("dxcfg", self._load_dxcfg)):
+                         ("dxcfg", self._load_dxcfg), ("wb-expiry", self._wb_expiry_loop)):
             threading.Thread(target=fn, name=name, daemon=True).start()
         log.info("SpacePilot Tray %s gestartet", __version__)
 
@@ -381,6 +430,8 @@ class App:
                     usbip_client.detach(exe, self.usbip_port)
                 else:
                     log.info("usbip-Port unbekannt - Gerät bleibt bis zum Neustart angehängt")
+            if self.wb_listener is not None:
+                self.wb_listener.stop()
             self.server.stop()
             if self.cfg["lcd"]["enabled"]:
                 self.sp.show_now(lcd.render_status("SpacePilot SP1", tr("lcd.stopped"), ""), timeout=4.0)

@@ -196,12 +196,30 @@ class DxConfig:
             return self._strings.get(s, s)
         return s
 
+    def _has_bank(self, files, bank):
+        for cf in files:
+            root = cf.root()
+            if root is None:
+                continue
+            for dev in root.iterfind("Devices/Device"):
+                if (dev.findtext("ID") or "").strip() != DEVICE_3D:
+                    continue
+                if any((bb.findtext("ID") or "").strip() == bank for bb in dev.iterfind("ButtonBank")):
+                    return True
+        return False
+
     def resolve(self, exe, bank="Default"):
-        """(Programmname, {virtuelle Taste: Anzeigename}) für ein Programm."""
+        """(Programmname, {virtuelle Taste: Anzeigename}) für ein Programm.
+
+        ``bank`` ist die ButtonBank, z. B. der FreeCAD-Arbeitsbereich ("SketcherWorkbench"). Gibt es sie im
+        Profil nicht, wird "Default" verwendet.
+        """
         with self._lock:
             self._refresh_user()
             app_id = self.find_app(exe)
             files = self._chain(app_id)
+            if bank != "Default" and not self._has_bank(files, bank):
+                bank = "Default"
             buttons, names, menus = {}, {}, {}
             app_name = None
             for cf in files:
@@ -254,7 +272,7 @@ class DxConfig:
             return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", last)        # LeaveSketch -> Leave Sketch
         return action_id
 
-    def labels_1_to_6(self, exe):
+    def labels_1_to_6(self, exe, bank="Default"):
         """(Programmname oder None, [Text für Taste 1..6])."""
-        app_name, labels = self.resolve(exe)
+        app_name, labels = self.resolve(exe, bank)
         return app_name, [labels.get("V3DK_%d" % i, "") for i in range(1, 7)]

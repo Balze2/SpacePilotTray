@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+- LCD follows the active FreeCAD workbench: the new FreeCAD module `freecad/SpacePilotTrayBridge` reports the
+  workbench name (e.g. `SketcherWorkbench`) by UDP to `127.0.0.1:3241`; the tray shows the matching 3DxWare
+  button bank (`FreeCAD_Navlib.xml`) for buttons 1-4 instead of always `Default`, header e.g. `FreeCAD - Sketcher`
+- Unknown workbenches fall back to the `Default` bank; without a heartbeat for `workbench.ttl` seconds (FreeCAD
+  closed) the display returns to `Default`
+- New `workbench` section in `config.json` (`enabled`, `host`, `port`, `apps`, `ttl`, `show_in_title`);
+  changing `enabled`/`host`/`port` needs a restart of the tray
+- `tools/send_workbench.py` sends a workbench name by hand (test without FreeCAD)
+
 ## 0.5.0 – 2026-12-14
 - English / German user interface (tray menu, tooltip, LCD, messages, 3DxWare command names),
   switchable via tray menu "Language / Sprache"; default follows the Windows display language

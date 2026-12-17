@@ -94,6 +94,16 @@ DEFAULTS = {
         "freecad.exe": "FreeCAD",
         "explorer.exe": "Windows",
     },
+    # Aktiver FreeCAD-Arbeitsbereich: das FreeCAD-Modul "SpacePilotTrayBridge" sendet den Namen per UDP an
+    # host:port; damit zeigt das Display die Belegung des Arbeitsbereichs (ButtonBank) statt "Default".
+    "workbench": {
+        "enabled": True,
+        "host": "127.0.0.1",
+        "port": 3241,
+        "apps": ["freecad.exe"],      # Programme, fuer die die Meldung gilt (Prozessname, klein)
+        "ttl": 20,                    # Sekunden ohne Meldung -> zurueck auf "Default" (FreeCAD sendet alle 5 s)
+        "show_in_title": True,        # Kopfzeile "FreeCAD - Sketcher"
+    },
     "usbip": {
         "exe": "",                    # leer = automatisch suchen
         "host": "127.0.0.1",
@@ -165,6 +175,14 @@ def validate(cfg):
         raise ConfigError("language muss 'auto', 'de' oder 'en' sein")
     if cfg["lcd"]["layout"] not in ("2x3", "3x2", "pairs"):
         raise ConfigError("lcd.layout muss '2x3', '3x2' oder 'pairs' sein")
+    wb = cfg["workbench"]
+    port = wb["port"]
+    if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
+        raise ConfigError("workbench.port muss eine Zahl 0..65535 sein")
+    if not isinstance(wb["apps"], list) or any(not isinstance(a, str) for a in wb["apps"]):
+        raise ConfigError("workbench.apps muss eine Liste von Prozessnamen sein")
+    if not isinstance(wb["ttl"], (int, float)) or wb["ttl"] <= 0:
+        raise ConfigError("workbench.ttl muss eine positive Zahl (Sekunden) sein")
     return cfg
 
 

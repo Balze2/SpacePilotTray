@@ -100,6 +100,17 @@ Beispiel:
 }
 ```
 
+## Aktive FreeCAD-Workbench auf dem Display
+1. Ordner `freecad/SpacePilotTrayBridge` nach `%APPDATA%\FreeCAD\Mod\` kopieren und FreeCAD neu starten
+   (den Pfad zeigt `App.getUserAppDataDir()` in der Python-Konsole von FreeCAD).
+2. SpacePilotTray starten. FreeCAD sendet bei jedem Workbench-Wechsel und alle 5 s `workbench:<Name>` als
+   UDP-Paket an `127.0.0.1:3241`. Der Port muss übereinstimmen (`PORT` in `InitGui.py`, `workbench.port` in
+   `config.json`).
+3. Test ohne FreeCAD: `python tools/send_workbench.py SketcherWorkbench` (FreeCAD muss im Vordergrund sein).
+
+Der Name ist dieselbe ID, die FreeCAD an 3DxWare übergibt, und die `ButtonBank`-ID in `FreeCAD_Navlib.xml`.
+Tasten, die eine Bank nicht belegt, bleiben auf dem Display leer. Unbekannte Workbenches zeigen `Default`.
+
 ## Wie es funktioniert
 ```
 SpacePilot SP1 --HID--> SpacePilotTray --USB/IP (127.0.0.1:3240)--> usbip-win2 --> "SpaceMouse Pro" --> 3DxWare --> FreeCAD ...
@@ -123,9 +134,9 @@ Wird auf GitHub ein Release veröffentlicht, hängt die Action die EXE-Dateien a
   SpaceMouse Pro sind das nur deren 15 Tasten; deshalb erledigt die App Dom, +/− und Tastenkürzel selbst.
   Eine Emulation der SpaceMouse Enterprise (12 Zifferntasten) wäre denkbar, deren Tastenprotokoll ist aber
   nicht dokumentiert.
-- FreeCAD schaltet in 3DxWare je Workbench eigene Belegungen (Button Banks) – angezeigt wird derzeit die
-  Standardbelegung, weil die aktive Workbench von außen nicht sichtbar ist (Idee: kleines FreeCAD-Makro,
-  das die Workbench meldet)
+- FreeCAD schaltet in 3DxWare je Workbench eigene Belegungen (Button Banks, navlib-Property
+  `commands.activeSet`); das ist von außen nicht sichtbar. Mit dem FreeCAD-Modul
+  `freecad/SpacePilotTrayBridge` (siehe oben) folgt das Display der Workbench, ohne das Modul zeigt es `Default`.
 - LCD-Lauflängenkodierung (Report 0x0E) für noch schnellere Updates
 - 3DxWare fragt den Produktnamen sehr häufig ab (~60/s) – harmlos, wird nicht protokolliert
 
