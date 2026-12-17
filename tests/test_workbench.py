@@ -105,8 +105,9 @@ def _dx(tmp_path):
 def test_resolve_uses_workbench_bank(tmp_path):
     d = _dx(tmp_path)
     assert d.labels_1_to_6("freecad.exe")[1] == ["New", "", "", "", "", ""]
-    assert d.labels_1_to_6("freecad.exe", "SketcherWorkbench")[1] == ["", "", "", "Leave sketch", "", ""]
-    assert d.labels_1_to_6("freecad.exe", "PartDesignWorkbench")[1] == ["", "", "", "Create body", "", ""]
+    # die Workbench-Bank liegt über der Default-Bank: Taste 1 behält "New"
+    assert d.labels_1_to_6("freecad.exe", "SketcherWorkbench")[1] == ["New", "", "", "Leave sketch", "", ""]
+    assert d.labels_1_to_6("freecad.exe", "PartDesignWorkbench")[1] == ["New", "", "", "Create body", "", ""]
 
 
 def test_resolve_unknown_bank_falls_back_to_default(tmp_path):
@@ -181,3 +182,36 @@ def test_config_validation_of_workbench_section():
     with pytest.raises(c.ConfigError):
         c.validate(cfg)
     c.validate(c._merge(c.DEFAULTS, {}))
+
+
+# ---------------------------------------------------------------- Nachbesserungen (Review)
+from test_dxcfg import cfg_xml  # noqa: E402
+
+def test_bank_keeps_default_buttons_it_does_not_define(tmp_path):
+    inst, user = str(tmp_path / "i"), str(tmp_path / "u")
+    # Basis definiert Roll und Taste 1-3 im Default-Bank, App definiert eine Workbench-Bank nur für Taste 4
+    write(inst, "Base.xml", cfg_xml("ID_Default_Cfg", "ID_Default_Cfg",
+          actions=[("V3DCMD_VIEW_ROLLCW", "Roll"), ("Macro_New", "New")],
+          buttons=[("V3DK_ROLL_CW", "V3DCMD_VIEW_ROLLCW"), ("V3DK_1", "Macro_New")]))
+    s = cfg_xml("ID_Fc", "ID_Default_Cfg", name="FreeCAD", exe=r"freecad\.exe", actions=[("Cmd_Leave", "Leave")])
+    s = s.replace("<ButtonBank><ID>Other</ID>", "<ButtonBank><ID>SketcherWorkbench</ID><Button><Input><ActionID>V3DK_4</ActionID></Input><Output><ActionID>Cmd_Leave</ActionID></Output></Button></ButtonBank><ButtonBank><ID>Other</ID>")
+    write(inst, "Fc.xml", s)
+    d = dxcfg.DxConfig(inst, user, "en-US")
+    _, lab = d.resolve("freecad.exe", bank="SketcherWorkbench")
+    assert lab.get("V3DK_ROLL_CW") == "Roll", "Roll (Taste 5) fehlt in der Workbench-Bank"
+    assert lab.get("V3DK_1") == "New", "Taste 1 ohne eigene Belegung in der Bank sollte die Default-Belegung zeigen"
+
+def test_same_workbench_after_ttl_redraws_display(tmp_path, monkeypatch):
+    a = _app(tmp_path, monkeypatch)
+    calls = []
+    a.update_display = lambda: calls.append(1)
+    a.server.attached = True
+    a.current_exe = "freecad.exe"
+    a.on_workbench("SketcherWorkbench")
+    assert a.bank_for("freecad.exe") == "SketcherWorkbench"
+    a._wb_time -= 100                       # FreeCAD war > TTL still (z. B. beendet)
+    assert a.bank_for("freecad.exe") is None
+    n = len(calls)
+    a.on_workbench("SketcherWorkbench")     # FreeCAD neu gestartet, gleiche Workbench
+    assert a.bank_for("freecad.exe") == "SketcherWorkbench"
+    assert len(calls) > n, "Display wird nach Ablauf der TTL nicht wieder auf die Workbench umgestellt"

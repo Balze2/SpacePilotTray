@@ -196,56 +196,47 @@ class DxConfig:
             return self._strings.get(s, s)
         return s
 
-    def _has_bank(self, files, bank):
-        for cf in files:
-            root = cf.root()
-            if root is None:
-                continue
-            for dev in root.iterfind("Devices/Device"):
-                if (dev.findtext("ID") or "").strip() != DEVICE_3D:
-                    continue
-                if any((bb.findtext("ID") or "").strip() == bank for bb in dev.iterfind("ButtonBank")):
-                    return True
-        return False
-
     def resolve(self, exe, bank="Default"):
         """(Programmname, {virtuelle Taste: Anzeigename}) für ein Programm.
 
-        ``bank`` ist die ButtonBank, z. B. der FreeCAD-Arbeitsbereich ("SketcherWorkbench"). Gibt es sie im
-        Profil nicht, wird "Default" verwendet.
+        ``bank`` ist die ButtonBank, z. B. der FreeCAD-Arbeitsbereich ("SketcherWorkbench"). Sie wird über die
+        Default-Bank gelegt; gibt es sie im Profil nicht, bleibt es bei "Default".
         """
         with self._lock:
             self._refresh_user()
             app_id = self.find_app(exe)
             files = self._chain(app_id)
-            if bank != "Default" and not self._has_bank(files, bank):
-                bank = "Default"
             buttons, names, menus = {}, {}, {}
             app_name = None
-            for cf in files:
-                root = cf.root()
-                if root is None:
-                    continue
-                for a in root.iterfind("ButtonActions/ButtonAction"):
-                    aid, nm = a.findtext("ID"), a.findtext("Name")
-                    if aid and nm:
-                        names[aid.strip()] = nm.strip()
-                for m in root.iterfind("Menus/Menu"):
-                    mid, nm = m.findtext("ID"), m.findtext("Name")
-                    if mid and nm:
-                        menus[mid.strip()] = nm.strip()
-                for dev in root.iterfind("Devices/Device"):
-                    if (dev.findtext("ID") or "").strip() != DEVICE_3D:
+            # Erst die Default-Bank über die ganze Vererbungskette, dann die gewünschte Bank darüber:
+            # Tasten, die eine Workbench-Bank nicht belegt (z. B. Fit, Ansichten, Roll), behalten ihre Default-Belegung.
+            banks = ["Default"] if bank == "Default" else ["Default", bank]
+            for current_bank in banks:
+                for cf in files:
+                    root = cf.root()
+                    if root is None:
                         continue
-                    for bb in dev.iterfind("ButtonBank"):
-                        if (bb.findtext("ID") or "").strip() != bank:
+                    if current_bank == banks[0]:
+                        for a in root.iterfind("ButtonActions/ButtonAction"):
+                            aid, nm = a.findtext("ID"), a.findtext("Name")
+                            if aid and nm:
+                                names[aid.strip()] = nm.strip()
+                        for m in root.iterfind("Menus/Menu"):
+                            mid, nm = m.findtext("ID"), m.findtext("Name")
+                            if mid and nm:
+                                menus[mid.strip()] = nm.strip()
+                        if cf.name and not cf.name.startswith("STR_"):
+                            app_name = cf.name
+                    for dev in root.iterfind("Devices/Device"):
+                        if (dev.findtext("ID") or "").strip() != DEVICE_3D:
                             continue
-                        for b in bb.iterfind("Button"):
-                            key = (b.findtext("Input/ActionID") or "").strip()
-                            if key:
-                                buttons[key] = (b.findtext("Output/ActionID") or "").strip()
-                if cf.name and not cf.name.startswith("STR_"):
-                    app_name = cf.name
+                        for bb in dev.iterfind("ButtonBank"):
+                            if (bb.findtext("ID") or "").strip() != current_bank:
+                                continue
+                            for b in bb.iterfind("Button"):
+                                key = (b.findtext("Input/ActionID") or "").strip()
+                                if key:
+                                    buttons[key] = (b.findtext("Output/ActionID") or "").strip()
             labels = {k: self.action_name(v, names, menus) for k, v in buttons.items() if v}
             if app_id == DEFAULT_APP_ID:
                 app_name = None

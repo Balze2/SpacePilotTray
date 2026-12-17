@@ -47,6 +47,9 @@ Tested by the project owner on Windows 11 with 3DxWare 10.9 (3DxWinCore 17.9) an
 2. Put it in a permanent folder, e.g. `C:\Tools\SpacePilotTray\` (autostart remembers this path).
 3. Start it. Once the tray icon turns green, tick **"Start with Windows"** in the tray menu.
 
+For FreeCAD workbench labels also download `SpacePilotTrayBridge-FreeCAD.zip` (see
+[below](#show-the-active-freecad-workbench-on-the-lcd)).
+
 `SpacePilotTray-Konsole.exe` is the same program with a console window – useful for troubleshooting
 (`--verbose`). Log file: `%APPDATA%\SpacePilotTray\log.txt`.
 
@@ -88,14 +91,16 @@ Protocol details of the SP1 (report formats, button bits, axis directions, LCD):
 [docs/HID_SpacePilot_SP1.md](docs/HID_SpacePilot_SP1.md)
 
 ## Show the active FreeCAD workbench on the LCD
-1. Copy the folder `freecad/SpacePilotTrayBridge` to `%APPDATA%\FreeCAD\Mod\` and restart FreeCAD
-   (the path is printed by `App.getUserAppDataDir()` in FreeCAD's Python console).
+1. Run `freecad/Install_SpacePilotTrayBridge.bat` – it copies the folder `freecad/SpacePilotTrayBridge` into the
+   `Mod` folder of every FreeCAD version under `%APPDATA%\FreeCAD\` (e.g. `%APPDATA%\FreeCAD\v1-0\Mod\`).
+   Or copy it by hand: `App.getUserAppDataDir()` in FreeCAD's Python console shows the folder. Restart FreeCAD.
 2. Start SpacePilotTray. FreeCAD sends `workbench:<Name>` as a UDP datagram to `127.0.0.1:3241` on every
    workbench change and every 5 s. Both ports must match (`PORT` in `InitGui.py`, `workbench.port` in `config.json`).
 3. Test without FreeCAD: `python tools/send_workbench.py SketcherWorkbench` (FreeCAD must be the foreground window).
 
 The workbench name is the same ID FreeCAD gives 3DxWare and the `ButtonBank` ID in `FreeCAD_Navlib.xml`.
-Buttons that a bank does not define stay blank on the LCD.
+A workbench bank is laid over the `Default` bank: buttons it does not define keep their default assignment,
+unknown workbenches show `Default`.
 
 ## Limitations
 - Only the SpacePilot SP1 (`046d:c625`) is supported. Other legacy devices would need their own mapping.
@@ -105,6 +110,10 @@ Buttons that a bank does not define stay blank on the LCD.
 - Emulating a SpaceMouse Enterprise (12 number keys) would let 3DxWare handle buttons 5/6 directly, but its
   button protocol is undocumented.
 - Tested on a single setup so far – feedback via issues is very welcome.
+
+## Contributing
+Contributions are welcome – please **fork** the repository and open a **pull request** (direct pushes are only
+possible for the owner, as on every GitHub repository). Please run `python -m pytest` before submitting.
 
 ## Related projects
 - [SpacePilotBridge](https://github.com/Rendermaster69/SpacePilotBridge) – same goal (SP1 → virtual SpaceMouse
@@ -126,6 +135,9 @@ python tools/hid_probe.py record 30                    # show raw SP1 reports
 ```
 GitHub Actions run the tests on Linux and Windows and build both EXEs. Publishing a GitHub release
 attaches the EXEs to it automatically.
+
+## Contributors
+- [chrimiaut](https://github.com/chrimiaut) – FreeCAD workbench support (FreeCAD module `SpacePilotTrayBridge`, 0.6.0)
 
 ## How this project was made
 **SpacePilot Tray was developed by Claude (model: Claude Opus 5.5), an AI model by

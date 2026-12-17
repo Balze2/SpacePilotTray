@@ -46,12 +46,16 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --console --name SpacePilotTray-Konsole
           --paths src --hidden-import pystray._win32 SpacePilotTray.py
+      - name: FreeCAD-Modul packen
+        shell: pwsh
+        run: Compress-Archive -Path freecad/* -DestinationPath dist/SpacePilotTrayBridge-FreeCAD.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SpacePilotTray
           path: |
             dist/SpacePilotTray.exe
             dist/SpacePilotTray-Konsole.exe
+            dist/SpacePilotTrayBridge-FreeCAD.zip
       - name: EXE-Dateien an das Release hängen
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
@@ -60,3 +64,4 @@ jobs:
           files: |
             dist/SpacePilotTray.exe
             dist/SpacePilotTray-Konsole.exe
+            dist/SpacePilotTrayBridge-FreeCAD.zip

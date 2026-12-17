@@ -37,6 +37,8 @@ Zusätzlich:
 - Unter **Actions → letzter Lauf → Artifacts** oder unter **Releases** `SpacePilotTray.exe` herunterladen
   und an einen festen Ort legen (z. B. `C:\Tools\SpacePilotTray\`).
 - Starten, im Tray-Menü **„Mit Windows starten“** anhaken.
+- Für die Beschriftung je FreeCAD-Workbench zusätzlich `SpacePilotTrayBridge-FreeCAD.zip` herunterladen
+  (siehe [unten](#aktive-freecad-workbench-auf-dem-display)).
 - `SpacePilotTray-Konsole.exe` ist dieselbe App mit Konsolenfenster – zur Fehlersuche.
 
 Ohne EXE (mit Python ≥ 3.9): `pip install -r requirements.txt` und `pythonw SpacePilotTray.py`.
@@ -101,15 +103,18 @@ Beispiel:
 ```
 
 ## Aktive FreeCAD-Workbench auf dem Display
-1. Ordner `freecad/SpacePilotTrayBridge` nach `%APPDATA%\FreeCAD\Mod\` kopieren und FreeCAD neu starten
-   (den Pfad zeigt `App.getUserAppDataDir()` in der Python-Konsole von FreeCAD).
+1. `freecad/Install_SpacePilotTrayBridge.bat` ausführen – sie kopiert den Ordner `freecad/SpacePilotTrayBridge` in
+   den `Mod`-Ordner jeder FreeCAD-Version unter `%APPDATA%\FreeCAD\` (z. B. `%APPDATA%\FreeCAD\v1-0\Mod\`).
+   Oder von Hand kopieren: den Ordner zeigt `App.getUserAppDataDir()` in der Python-Konsole von FreeCAD.
+   Danach FreeCAD neu starten.
 2. SpacePilotTray starten. FreeCAD sendet bei jedem Workbench-Wechsel und alle 5 s `workbench:<Name>` als
    UDP-Paket an `127.0.0.1:3241`. Der Port muss übereinstimmen (`PORT` in `InitGui.py`, `workbench.port` in
    `config.json`).
 3. Test ohne FreeCAD: `python tools/send_workbench.py SketcherWorkbench` (FreeCAD muss im Vordergrund sein).
 
 Der Name ist dieselbe ID, die FreeCAD an 3DxWare übergibt, und die `ButtonBank`-ID in `FreeCAD_Navlib.xml`.
-Tasten, die eine Bank nicht belegt, bleiben auf dem Display leer. Unbekannte Workbenches zeigen `Default`.
+Die Workbench-Bank liegt über der `Default`-Bank: Tasten, die sie nicht belegt, behalten ihre Standardbelegung.
+Unbekannte Workbenches zeigen `Default`.
 
 ## Wie es funktioniert
 ```
@@ -139,6 +144,13 @@ Wird auf GitHub ein Release veröffentlicht, hängt die Action die EXE-Dateien a
   `freecad/SpacePilotTrayBridge` (siehe oben) folgt das Display der Workbench, ohne das Modul zeigt es `Default`.
 - LCD-Lauflängenkodierung (Report 0x0E) für noch schnellere Updates
 - 3DxWare fragt den Produktnamen sehr häufig ab (~60/s) – harmlos, wird nicht protokolliert
+
+## Mitwirken
+Beiträge sind willkommen – bitte das Repository **forken** und einen **Pull Request** stellen (direkt ändern kann,
+wie bei jedem GitHub-Repository, nur der Inhaber). Vorher bitte `python -m pytest` ausführen.
+
+## Mitwirkende
+- [chrimiaut](https://github.com/chrimiaut) – Unterstützung der FreeCAD-Workbenches (FreeCAD-Modul `SpacePilotTrayBridge`, 0.6.0)
 
 ## Wie dieses Projekt entstanden ist
 **SpacePilot Tray wurde von Claude (Modell: Claude Opus 5.5), einem KI-Modell von

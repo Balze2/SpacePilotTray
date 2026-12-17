@@ -275,7 +275,9 @@ class App:
 
     def on_workbench(self, name):
         """Meldung vom FreeCAD-Modul: Arbeitsbereich ist jetzt `name`."""
-        changed = name != self.current_wb
+        # auch nach Ablauf der TTL neu zeichnen (z. B. FreeCAD neu gestartet, gleiche Workbench)
+        expired = time.time() - self._wb_time > self.cfg["workbench"]["ttl"]
+        changed = name != self.current_wb or expired
         self.current_wb = name
         self._wb_time = time.time()
         if changed:
