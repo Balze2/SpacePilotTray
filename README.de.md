@@ -17,7 +17,7 @@ die App liest sie direkt per HID aus und gibt sie über **USB/IP** als **SpaceMo
 Damit funktionieren FreeCAD 1.x, Onshape, Fusion usw. wie mit einer aktuellen 3D-Maus.
 
 Zusätzlich:
-- **Display** der SP1 zeigt Status und die Beschriftung der Tasten 1–6 für das aktive Programm –
+- **Display** der SP1 zeigt Status und die Beschriftung der Tasten 1–6 für das aktive Programm (auch Onshape im Browser) –
   automatisch aus der **3DxWare-Tastenbelegung** übernommen (Standardprofile + eigene Änderungen, deutsche Texte)
 - **LED-Ring** folgt dem LED-Befehl des 3DxWare-Treibers
 - **Tasten, die eine SpaceMouse Pro nicht hat**, erledigt die App selbst: Dom (dominante Achse),
@@ -93,6 +93,10 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
   `"default"` für alle anderen. Nicht leere Einträge überschreiben die importierte Beschriftung.
   Die Beschriftung ist nur Anzeige – die Funktion legst du in 3DxWare fest.
 - `app_names`: Anzeigename je Prozess für die Kopfzeile
+- `web_apps`: Programme im Browser. Ist einer der `browsers` im Vordergrund und enthält der Fenstertitel einen
+  der Texte unter `apps`, gilt der Schlüssel als aktives Programm (Standard: `"onshape"` bei „Onshape“ im Titel).
+  Display, `labels`, `app_names` und `shortcuts` verwenden dann diesen Schlüssel; die 3DxWare-Belegung kommt aus
+  dem Profil mit passendem `SiOpenAppName` (`Onshape.xml`).
 - `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6), `"3x2"` (oben 1–3, unten 4–6) oder `"pairs"`
   (1/2 links, 3/4 Mitte, 5/6 rechts – passend zur Lage der Tasten unter dem Display, dafür schmalere Spalten)
 - `usbip`: Pfad zu `usbip.exe` (leer = automatisch), Port, busid, `auto_attach`

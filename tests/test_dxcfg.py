@@ -112,3 +112,18 @@ def test_app_uses_imported_labels_with_own_overrides(tmp_path, monkeypatch):
     assert a.labels_for("cad.exe")[0] == "Mein CAD"
     a.cfg["lcd"]["import_3dxware"] = False
     assert a.labels_for("cad.exe")[1][0] == ""
+
+
+def test_web_app_profile_by_siopenappname(tmp_path):
+    inst, user = make_tree(tmp_path)
+    web = cfg_xml("ID_STR_ONSHAPE", "ID_Nav", name="Onshape", exe="3DxNLServer.exe",
+                  buttons=[("V3DK_1", "V3DCMD_VIEW_FIT")])
+    web = web.replace("</ExecutableName>", "</ExecutableName><SiOpenAppName>Onshape</SiOpenAppName>")
+    write(inst, "Onshape.xml", web)
+    write(inst, "Other.xml", cfg_xml("ID_Other_Web", "ID_Nav", name="Other", exe="3DxNLServer.exe")
+          .replace("</ExecutableName>", "</ExecutableName><SiOpenAppName>Other</SiOpenAppName>"))
+    d = dxcfg.DxConfig(inst, user, "de-DE")
+    assert d.find_app("onshape") == "ID_STR_ONSHAPE"
+    assert d.find_app("unbekannt") == dxcfg.DEFAULT_APP_ID
+    name, labels = d.labels_1_to_6("onshape")
+    assert name == "Onshape" and labels[0] == "Fit"

@@ -124,3 +124,13 @@ def test_lcd_speed_options(tmp_path):
     p.write_text(json.dumps({"lcd": {"pipeline": 0}}), encoding="utf-8")
     with pytest.raises(c.ConfigError):
         c.load(str(p))
+
+
+def test_detect_web_app_by_window_title(tmp_path):
+    cfg = c.load(str(tmp_path / "config.json"))
+    assert c.detect_app(cfg, "chrome.exe", "Teil 1 - Onshape - Google Chrome") == "onshape"
+    assert c.detect_app(cfg, "firefox.exe", "Mein Teil | ONSHAPE — Mozilla Firefox") == "onshape"
+    assert c.detect_app(cfg, "chrome.exe", "Neuer Tab - Google Chrome") == "chrome.exe"
+    assert c.detect_app(cfg, "freecad.exe", "Onshape-Import - FreeCAD") == "freecad.exe"   # kein Browser
+    assert c.detect_app(cfg, None, "") is None
+    assert cfg["app_names"]["onshape"] == "Onshape"

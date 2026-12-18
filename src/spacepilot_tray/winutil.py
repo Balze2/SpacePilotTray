@@ -14,6 +14,8 @@ if IS_WINDOWS:
     _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _u32.GetForegroundWindow.restype = wt.HWND
     _u32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    _u32.GetWindowTextLengthW.argtypes = [wt.HWND]
+    _u32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
     _u32.MessageBoxW.argtypes = [wt.HWND, wt.LPCWSTR, wt.LPCWSTR, wt.UINT]
     _k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
     _k32.OpenProcess.restype = wt.HANDLE
@@ -28,11 +30,29 @@ if IS_WINDOWS:
 
 def foreground_exe():
     """Dateiname (klein) des Programms im Vordergrund, z. B. 'freecad.exe', sonst None."""
+    return foreground_window()[0]
+
+
+def foreground_window():
+    """(Prozessname klein, Fenstertitel) des Vordergrundfensters, sonst (None, "")."""
     if not IS_WINDOWS:
-        return None
+        return None, ""
     hwnd = _u32.GetForegroundWindow()
     if not hwnd:
-        return None
+        return None, ""
+    return _exe_of(hwnd), _title_of(hwnd)
+
+
+def _title_of(hwnd):
+    n = _u32.GetWindowTextLengthW(hwnd)
+    if n <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(n + 1)
+    _u32.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def _exe_of(hwnd):
     pid = wt.DWORD(0)
     _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not pid.value:

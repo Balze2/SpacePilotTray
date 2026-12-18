@@ -361,10 +361,12 @@ class App:
     def _foreground_loop(self):
         own = os.path.basename(sys.executable).lower()
         while not self.quitting:
-            exe = winutil.foreground_exe()
+            exe, title = winutil.foreground_window()
+            if exe and exe != own:
+                exe = cfgmod.detect_app(self.cfg, exe, title)
             if exe and exe != own and exe != self.current_exe:
                 self.current_exe = exe
-                log.debug("Aktives Programm: %s", exe)
+                log.debug("Aktives Programm: %s (Fenster: %s)", exe, title)
                 if self.server.attached:
                     self.update_display()
             time.sleep(0.5)

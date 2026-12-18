@@ -25,6 +25,7 @@ HEAD_BYTES = 8192
 _RE_ID = re.compile(r"<CfgProperties>.*?<ID>(.*?)</ID>", re.S)
 _RE_INHERITS = re.compile(r"<InheritsFromID>(.*?)</InheritsFromID>", re.S)
 _RE_EXE = re.compile(r"<ExecutableName>(.*?)</ExecutableName>", re.S)
+_RE_SINAME = re.compile(r"<SiOpenAppName>(.*?)</SiOpenAppName>", re.S)
 _RE_NAME = re.compile(r"<CfgProperties>.*?<Name>(.*?)</Name>", re.S)
 
 
@@ -69,6 +70,7 @@ class _CfgFile:
         self.inherits = m.group(1).strip() if m else None
         m = _RE_NAME.search(h)
         self.name = m.group(1).strip() if m else None
+        self.si_names = [n.strip().lower() for n in _RE_SINAME.findall(h) if n.strip()]
         self.exe_patterns = []
         for pat in _RE_EXE.findall(h):
             try:
@@ -167,7 +169,12 @@ class DxConfig:
         """Profil-ID für einen Prozessnamen (z. B. 'freecad.exe'), sonst ID_Default_Cfg."""
         if not exe:
             return DEFAULT_APP_ID
-        matches = [cf for cf in self._apps + self._user_apps if any(p.match(exe) for p in cf.exe_patterns)]
+        apps = self._apps + self._user_apps
+        if not exe.lower().endswith(".exe"):
+            # Browser-Anwendung (z. B. "onshape"): Profil ueber <SiOpenAppName>, alle laufen ueber 3DxNLServer.exe
+            matches = [cf for cf in apps if exe.lower() in cf.si_names]
+        else:
+            matches = [cf for cf in apps if any(p.match(exe) for p in cf.exe_patterns)]
         if not matches:
             return DEFAULT_APP_ID
 
