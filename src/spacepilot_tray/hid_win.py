@@ -115,6 +115,10 @@ if IS_WINDOWS:
     _k32.CancelIoEx.argtypes = [HANDLE, ctypes.POINTER(OVERLAPPED)]
     _k32.CancelIoEx.restype = wt.BOOL
     _k32.ResetEvent.argtypes = [HANDLE]
+    _k32.DeviceIoControl.argtypes = [HANDLE, wt.DWORD, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p, wt.DWORD,
+                                     ctypes.POINTER(wt.DWORD), ctypes.POINTER(OVERLAPPED)]
+    _k32.DeviceIoControl.restype = wt.BOOL
+    IOCTL_HID_SET_FEATURE = 0x000B0191
 
     DIGCF_PRESENT, DIGCF_DEVICEINTERFACE = 0x2, 0x10
     GENERIC_READ, GENERIC_WRITE = 0x80000000, 0x40000000
@@ -215,6 +219,9 @@ class HidDevice:
             err = ctypes.get_last_error()
             _k32.CloseHandle(self._rh)
             raise DeviceGone("Öffnen (Schreiben) fehlgeschlagen, Fehler %d" % err)
+        # dritter, überlappter Handle für gepipelte Feature-Reports (Display)
+        self._ph = _k32.CreateFileW(info.path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_RW, None,
+                                    OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None)
         self._event = _k32.CreateEventW(None, True, False, None)
         self._buf = ctypes.create_string_buffer(max(info.in_len, 1))
         self._ov = OVERLAPPED()
@@ -255,6 +262,52 @@ class HidDevice:
         if not _hid.HidD_SetFeature(self._wh, self._padded(data, n), n):
             raise DeviceGone("HidD_SetFeature-Fehler %d" % ctypes.get_last_error())
 
+    def set_features_pipelined(self, reports, depth=8):
+        """Mehrere Feature-Reports mit bis zu `depth` gleichzeitig offenen Anfragen senden.
+
+        Die Anfragen werden in Reihenfolge gestellt und in Reihenfolge abgewartet. Ob das Gerät/der
+        Treiber dadurch schneller wird, misst `SpacePilotTray --lcd-bench`.
+        """
+        if self._ph in (None, INVALID_HANDLE_VALUE):
+            for r in reports:
+                self.set_feature(r)
+            return
+        n = self.info.feat_len
+        pending = []                       # (overlapped, event, buffer, transferred)
+        try:
+            for r in reports:
+                if len(pending) >= depth:
+                    self._finish(pending.pop(0))
+                buf = self._padded(r, n)
+                ev = _k32.CreateEventW(None, True, False, None)
+                ov = OVERLAPPED()
+                ov.hEvent = ev
+                got = wt.DWORD(0)
+                ok = _k32.DeviceIoControl(self._ph, IOCTL_HID_SET_FEATURE, buf, n, None, 0,
+                                          ctypes.byref(got), ctypes.byref(ov))
+                if not ok and ctypes.get_last_error() != ERROR_IO_PENDING:
+                    err = ctypes.get_last_error()
+                    _k32.CloseHandle(ev)
+                    raise DeviceGone("IOCTL_HID_SET_FEATURE-Fehler %d" % err)
+                pending.append((ov, ev, buf, got))
+            while pending:
+                self._finish(pending.pop(0))
+        finally:
+            for ov, ev, buf, got in pending:            # nur bei Fehlern übrig
+                _k32.CancelIoEx(self._ph, ctypes.byref(ov))
+                _k32.WaitForSingleObject(ev, 1000)
+                _k32.CloseHandle(ev)
+
+    def _finish(self, item):
+        ov, ev, buf, got = item
+        try:
+            if _k32.WaitForSingleObject(ev, 2000) != WAIT_OBJECT_0:
+                raise DeviceGone("Feature-Report: Zeitüberschreitung")
+            if not _k32.GetOverlappedResult(self._ph, ctypes.byref(ov), ctypes.byref(got), False):
+                raise DeviceGone("Feature-Report-Fehler %d" % ctypes.get_last_error())
+        finally:
+            _k32.CloseHandle(ev)
+
     def set_output(self, data):
         n = self.info.out_len
         if not _hid.HidD_SetOutputReport(self._wh, self._padded(data, n), n):
@@ -269,6 +322,6 @@ class HidDevice:
             # auf das Ende der abgebrochenen Operation warten, bevor der Puffer frei wird
             _k32.WaitForSingleObject(self._event, 1000)
             self._pending = False
-        for h in (self._rh, self._wh, self._event):
+        for h in (self._rh, self._wh, self._ph, self._event):
             if h not in (None, INVALID_HANDLE_VALUE):
                 _k32.CloseHandle(h)

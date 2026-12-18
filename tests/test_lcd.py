@@ -11,11 +11,13 @@ def _apply(model, reports):
 def test_full_redraw_matches():
     img = lcd.render_labels("FreeCAD", ["Skizze", "Pad", "Pocket", "Fillet", "Messen", "Ansicht"])
     banks = lcd.image_to_banks(img)
+    raw = lcd.encode_updates(None, banks, packed=False)
+    assert len(raw) == 8 * 37            # ungepackt: 1+34+1+1 Reports je Bank
     reps = lcd.encode_updates(None, banks)
     m = lcd.LcdModel()
     _apply(m, reps)
     assert bytes(m.mem) == banks
-    assert len(reps) == 8 * 37           # 1+34+1+1 Reports je Bank
+    assert len(reps) < len(raw) * 0.6    # gepackt deutlich weniger
     assert all(len(r) <= 8 for r in reps)
 
 
@@ -60,3 +62,52 @@ def test_long_text_is_truncated():
 def test_pairs_layout():
     img = lcd.render_labels("FreeCAD", ["New", "Open", "Save", "Prefs", "Roll", "Undo"], "pairs")
     assert img.size == (240, 64)
+
+
+def _check_reports(reps):
+    for r in reps:
+        assert len(r) <= 8
+        if r[0] == lcd.REP_PACKED:
+            assert len(r) == 7 and all(r[i] >= 1 for i in (1, 3, 5)), r   # nie ein Paar mit n = 0
+        if r[0] == lcd.REP_POS:
+            assert 0 <= r[1] < 8 and 0 <= r[2] < lcd.W
+
+
+def test_packed_random_frames_and_diffs():
+    import random
+    rnd = random.Random(7)
+    m = lcd.LcdModel()
+    cur = None
+    for i in range(150):
+        if i % 3 == 0:          # Bilder mit Läufen (wie Text/Leerflächen)
+            nxt = bytearray()
+            while len(nxt) < lcd.BANKS * lcd.W:
+                nxt += bytes([rnd.choice((0, 0, 0, 255, rnd.randrange(256)))]) * rnd.randint(1, 30)
+            nxt = bytes(nxt[:lcd.BANKS * lcd.W])
+        else:                   # kleine Änderungen, auch am Zeilenende
+            nxt = bytearray(cur)
+            for _ in range(rnd.randint(1, 20)):
+                nxt[rnd.randrange(len(nxt))] = rnd.randrange(256)
+            nxt[lcd.W - 1] ^= rnd.randrange(2)
+            nxt = bytes(nxt)
+        reps = lcd.encode_updates(cur, nxt)
+        _check_reports(reps)
+        _apply(m, reps)
+        assert bytes(m.mem) == nxt
+        cur = nxt
+
+
+def test_packed_never_worse_than_raw():
+    screens = [lcd.render_status("A", "b", "c"),
+               lcd.render_labels("FreeCAD - Sketcher", ["Dimension", "Radialmenü", "", "Leave", "Roll", "Undo"]),
+               lcd.render_labels("FreeCAD", ["New", "Open...", "Save As...", "Preferences", "Roll", "Undo"])]
+    banks = [lcd.image_to_banks(i) for i in screens]
+    for a in [None] + banks:
+        for b in banks:
+            assert len(lcd.encode_updates(a, b)) <= len(lcd.encode_updates(a, b, packed=False))
+
+
+def test_status_flash_is_much_faster():
+    lab = lcd.image_to_banks(lcd.render_labels("FreeCAD", ["New", "Open...", "Save As...", "Prefs", "Roll", "Undo"]))
+    st = lcd.image_to_banks(lcd.render_status("Empfindlichkeit 125 %", "Stufe 5 von 8", ""))
+    assert len(lcd.encode_updates(lab, st)) < 0.5 * len(lcd.encode_updates(lab, st, packed=False))

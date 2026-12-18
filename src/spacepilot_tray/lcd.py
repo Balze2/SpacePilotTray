@@ -3,7 +3,9 @@
 Protokoll (Feature-Reports, je 8 Byte inkl. Report-ID):
   0x0C [bank, spalte, 0]       Schreibposition setzen (bank 0..7 = 8-Pixel-Streifen)
   0x0D [7 Spaltenbytes]        7 Spalten schreiben, Bit 0 = oberstes Pixel; Position zählt mit
-Ein Vollbild braucht ~300 Reports (~2,4 s). Daher werden nur geänderte Spalten übertragen.
+  0x0E [n1,p1,n2,p2,n3,p3]     gepackt: Muster p1 n1-mal, dann p2 n2-mal, dann p3 n3-mal (n >= 1)
+Jeder Report kostet ~8 ms (Low-Speed-USB). Übertragen werden nur geänderte Spalten; je Bank sucht
+encode_updates die Folge mit den wenigsten Reports (Positionieren, gepackt, ungepackt).
 Dieses Modul ist plattformunabhängig und wird ohne Gerät getestet.
 """
 import os
@@ -13,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 W, H = 240, 64
 BANKS = H // 8
-REP_POS, REP_DATA = 0x0C, 0x0D
+REP_POS, REP_DATA, REP_PACKED = 0x0C, 0x0D, 0x0E
 CHUNK = 7
 LAST_START = W - CHUNK          # 233: letzter Startpunkt, an dem noch 7 Spalten passen
 
@@ -49,33 +51,132 @@ def banks_to_image(banks):
 
 
 # ------------------------------------------------------------------ Kodierung
-def encode_updates(old, new):
+def encode_updates(old, new, packed=True):
     """Liste der Feature-Reports, um das Display von `old` (None = unbekannt) auf `new` zu bringen."""
     reports = []
     for bank in range(BANKS):
         base = bank * W
-        nb = new[base:base + W]
+        nb = bytes(new[base:base + W])
         if old is None:
             changed = [True] * W
         else:
             ob = old[base:base + W]
             changed = [nb[x] != ob[x] for x in range(W)]
-        cursor = None            # Spalte, an der das Gerät als Nächstes schreiben würde
-        x = 0
-        while x < W:
-            try:
-                n = changed.index(True, x)
-            except ValueError:
-                break
-            if cursor is not None and cursor <= n < cursor + CHUNK and cursor <= LAST_START:
-                start = cursor   # nahtlos weiterschreiben ist billiger als neu positionieren
-            else:
-                start = min(n, LAST_START)
-            if start != cursor:
-                reports.append(bytes([REP_POS, bank, start, 0]))
-            reports.append(bytes([REP_DATA]) + bytes(nb[start:start + CHUNK]))
-            cursor = start + CHUNK
-            x = cursor
+        if not any(changed):
+            continue
+        if packed:
+            reports.extend(_encode_bank_optimal(bank, nb, changed))
+        else:
+            reports.extend(_encode_bank_simple(bank, nb, changed))
+    return reports
+
+
+def _encode_bank_simple(bank, nb, changed):
+    """Nur ungepackte Reports (Verhalten bis 0.6.0)."""
+    reports, cursor, x = [], None, 0
+    while x < W:
+        try:
+            n = changed.index(True, x)
+        except ValueError:
+            break
+        if cursor is not None and cursor <= n < cursor + CHUNK and cursor <= LAST_START:
+            start = cursor
+        else:
+            start = min(n, LAST_START)
+        if start != cursor:
+            reports.append(bytes([REP_POS, bank, start, 0]))
+        reports.append(bytes([REP_DATA]) + nb[start:start + CHUNK])
+        cursor = start + CHUNK
+        x = cursor
+    return reports
+
+
+def _runs_from(nb, x, max_runs=3):
+    """Längen der ersten max_runs Läufe gleicher Spaltenbytes ab x."""
+    runs, i = [], x
+    while i < W and len(runs) < max_runs:
+        j = i + 1
+        while j < W and nb[j] == nb[i]:
+            j += 1
+        runs.append(j - i)
+        i = j
+    return runs
+
+
+def _packed_report(nb, x, k):
+    """Gepackter Report für die Spalten x..x+k-1 (k >= 3) mit genau drei Paaren (alle n >= 1)."""
+    pairs, i = [], x
+    while i < x + k:
+        j = i + 1
+        while j < x + k and nb[j] == nb[i]:
+            j += 1
+        pairs.append([j - i, nb[i]])
+        i = j
+    assert len(pairs) <= 3
+    while len(pairs) < 3:                       # Läufe teilen, damit nie ein Paar mit n = 0 entsteht
+        idx = max(range(len(pairs)), key=lambda t: pairs[t][0])
+        n, p = pairs[idx]
+        pairs[idx:idx + 1] = [[n - 1, p], [1, p]]
+    out = [REP_PACKED]
+    for n, p in pairs:
+        out += [n, p]
+    return bytes(out)
+
+
+def _encode_bank_optimal(bank, nb, changed):
+    """Kürzeste Reportfolge für eine Bank (dynamische Programmierung über die Cursorposition).
+
+    Schritte ab Cursor x: ungepackt (7 Spalten), gepackt (3 bis Ende des 3. Laufs, an Laufgrenzen),
+    oder neu positionieren auf eine Spalte <= nächste geänderte Spalte.
+    """
+    nxt = [W] * (W + 1)                          # nächste geänderte Spalte >= x
+    for x in range(W - 1, -1, -1):
+        nxt[x] = x if changed[x] else nxt[x + 1]
+
+    INF = 10 ** 9
+    cost = [INF] * (W + 1)                       # Reports, um ab Cursor x alles Geänderte zu schreiben
+    step = [None] * (W + 1)
+    cost[W] = 0 if nxt[W] == W else INF
+
+    def jump_targets(n):
+        return sorted({min(n, LAST_START), min(n, W - 3), n} - {W})
+
+    for x in range(W - 1, -1, -1):
+        if nxt[x] == W:
+            cost[x], step[x] = 0, ("done",)
+            continue
+        best, choice = INF, None
+        if x <= LAST_START and cost[x + CHUNK] + 1 < best:
+            best, choice = cost[x + CHUNK] + 1, ("raw", CHUNK)
+        runs = _runs_from(nb, x)
+        acc = 0
+        for r in runs:
+            acc += r
+            for k in {acc, max(3, acc)}:
+                if 3 <= k <= W - x and cost[x + k] + 1 < best:
+                    best, choice = cost[x + k] + 1, ("packed", k)
+        n = nxt[x]
+        if n > x:                                # Lücke überspringen
+            for y in jump_targets(n):
+                if y > x and cost[y] + 1 < best:
+                    best, choice = cost[y] + 1, ("pos", y)
+        cost[x], step[x] = best, choice
+
+    # Start: Cursor unbekannt -> immer zuerst positionieren
+    n0 = nxt[0]
+    start = min(jump_targets(n0), key=lambda y: cost[y])
+    reports, x = [bytes([REP_POS, bank, start, 0])], start
+    while step[x] and step[x][0] != "done":
+        kind, arg = step[x]
+        if kind == "raw":
+            reports.append(bytes([REP_DATA]) + nb[x:x + CHUNK])
+            x += CHUNK
+        elif kind == "packed":
+            reports.append(_packed_report(nb, x, arg))
+            x += arg
+        else:
+            reports.append(bytes([REP_POS, bank, arg, 0]))
+            x = arg
     return reports
 
 
@@ -92,9 +193,17 @@ class LcdModel:
             self.bank, self.col = rep[1], rep[2]
         elif rep[0] == REP_DATA:
             for b in rep[1:1 + CHUNK]:
-                if self.col < W:
-                    self.mem[self.bank * W + self.col] = b
-                self.col += 1
+                self._put(b)
+        elif rep[0] == REP_PACKED:
+            for i in range(1, len(rep) - 1, 2):
+                for _ in range(rep[i]):
+                    self._put(rep[i + 1])
+
+    def _put(self, b):
+        if self.col >= W:
+            raise AssertionError("Schreiben über das Zeilenende (Bank %d)" % self.bank)
+        self.mem[self.bank * W + self.col] = b
+        self.col += 1
 
 
 # ------------------------------------------------------------------ Schriften

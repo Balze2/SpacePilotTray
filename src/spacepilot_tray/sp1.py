@@ -32,6 +32,8 @@ class SpacePilot:
         self._lcd_event = threading.Event()
         self._threads = []
         self._gen = 0                      # zählt Verbindungen (erkennt Wechsel während LCD-Transfer)
+        self.lcd_packed = True             # gepackte Display-Reports (0x0E) verwenden
+        self.lcd_pipeline = 1              # >1: so viele Display-Reports gleichzeitig an Windows übergeben
 
     # ---------------- öffentlich
     def start(self):
@@ -149,17 +151,46 @@ class SpacePilot:
             target = self._lcd_target
             if target is None or self.dev is None or target == self._lcd_shown:
                 continue
-            gen = self._gen
-            reports = lcd.encode_updates(self._lcd_shown, target)
-            t0 = time.time()
-            ok = all(self._write(lambda d, r=rep: d.set_feature(r)) for rep in reports)
-            if ok and gen == self._gen:
-                self._lcd_shown = target
-                log.debug("LCD: %d Reports in %.0f ms", len(reports), (time.time() - t0) * 1000)
-            else:
-                self._lcd_shown = None       # Teilstand unbekannt -> beim nächsten Mal komplett
+            self._transfer(target)
             if self._lcd_target is not target:
                 self._lcd_event.set()        # inzwischen kam ein neueres Bild
+
+    def _transfer(self, target):
+        """Bild übertragen. Kommt währenddessen ein neueres, wird abgebrochen - der bis dahin
+        geschriebene Stand ist über das Display-Modell bekannt, der nächste Diff setzt dort an."""
+        gen = self._gen
+        shown = self._lcd_shown
+        reports = lcd.encode_updates(shown, target, packed=self.lcd_packed)
+        model = None
+        if shown is not None:
+            model = lcd.LcdModel()
+            model.mem[:] = shown
+        t0 = time.time()
+        batch = max(1, int(self.lcd_pipeline))
+        sent = 0
+        ok = True
+        while sent < len(reports):
+            chunk = reports[sent:sent + batch]
+            if batch > 1:
+                ok = self._write(lambda d, c=chunk: d.set_features_pipelined(c, batch))
+            else:
+                ok = self._write(lambda d, r=chunk[0]: d.set_feature(r))
+            if not ok:
+                break
+            if model is not None:
+                for r in chunk:
+                    model.apply(r)
+            sent += len(chunk)
+            if model is not None and self._lcd_target is not target:
+                break                        # veraltet: mit dem neuen Bild weitermachen
+        if not ok or gen != self._gen:
+            self._lcd_shown = None           # Stand unbekannt -> beim nächsten Mal komplett
+        elif sent == len(reports):
+            self._lcd_shown = target
+        else:
+            self._lcd_shown = bytes(model.mem)
+        log.debug("LCD: %d/%d Reports in %.0f ms (gepackt=%s, Pipeline=%d)", sent, len(reports),
+                  (time.time() - t0) * 1000, self.lcd_packed, batch)
 
 
 class FakeSpacePilot(SpacePilot):

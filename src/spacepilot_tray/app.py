@@ -61,6 +61,7 @@ class App:
         self._overlay_timer = None
         cls = FakeSpacePilot if args.fake else SpacePilot
         self.sp = cls(self._on_axes, self._on_buttons, self._on_device)
+        self._apply_cfg()
 
     # ---------------- Konfiguration
     def _apply_cfg(self):
@@ -72,6 +73,9 @@ class App:
         self.axis_sign = list(self.cfg["axis_sign"])
         self.axis_map = list(self.cfg["axis_map"])
         self.axis_scale = float(self.cfg["axis_scale"])
+        if getattr(self, "sp", None) is not None:
+            self.sp.lcd_packed = bool(self.cfg["lcd"].get("packed", True))
+            self.sp.lcd_pipeline = int(self.cfg["lcd"].get("pipeline", 1))
         self._raw = [0] * 6
 
     def reload_config(self):
@@ -466,8 +470,14 @@ def main(argv=None):
     p.add_argument("--no-tray", action="store_true", help="ohne Tray-Symbol laufen (Strg+C beendet)")
     p.add_argument("--no-attach", action="store_true", help="usbip attach nicht automatisch ausführen")
     p.add_argument("--verbose", action="store_true", help="ausführliches Protokoll")
+    p.add_argument("--lcd-bench", action="store_true",
+                   help="Display-Übertragung messen (Tray vorher beenden), Ergebnis in log.txt")
     args = p.parse_args(argv)
     setup_logging(args.verbose)
+
+    if args.lcd_bench:
+        from . import lcd_bench
+        return lcd_bench.run()
 
     if not winutil.acquire_single_instance():
         i18n.set_language("auto")

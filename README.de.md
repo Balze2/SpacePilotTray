@@ -83,6 +83,9 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
   Schreibweise: `ctrl`, `shift`, `alt`, `win` + Taste (`a`–`z`, `0`–`9`, `f1`–`f24`, `num0`–`num9`, `esc`, `enter`,
   `tab`, `space`, `delete`, `home`, `end`, `pgup`, `pgdn`, `left`/`right`/`up`/`down`, `plus`, `minus`)
 - `speed_steps`: Empfindlichkeitsstufen in Prozent (Standard 25 … 300, Start bei 100)
+- `lcd.packed` (Standard `true`): gepackte Display-Übertragung; bei Darstellungsfehlern auf `false` setzen
+- `lcd.pipeline` (Standard `1`): so viele Display-Pakete gleichzeitig an Windows übergeben. Ob ein höherer Wert
+  schneller ist, misst `SpacePilotTray-Konsole.exe --lcd-bench` (Tray vorher beenden; Ergebnis in `log.txt`)
 - `lcd.import_3dxware`: Beschriftung aus 3DxWare übernehmen (Standard `true`). Gelesen werden die Profile in
   `%ProgramFiles%\3Dconnexion\3DxWare\3DxWinCore\Cfg` samt Vererbung und deine Änderungen in
   `%APPDATA%\3Dconnexion\3DxWare\Cfg` (nur lesend; Änderungen in 3DxWare erscheinen beim nächsten Programmwechsel).

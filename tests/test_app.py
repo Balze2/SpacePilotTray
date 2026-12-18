@@ -192,3 +192,17 @@ def test_labels_combine_3dxware_and_shortcuts(tmp_path, monkeypatch):
     assert labels == ["New", "", "", "", "Roll", "Rückgängig"]
     a.cfg["button_map"]["2"] = "local:speed+"
     assert a.labels_for("freecad.exe")[1][1] == "Empfindlichkeit +"
+
+
+def test_lcd_options_reach_device(tmp_path, monkeypatch):
+    a = _app(tmp_path, monkeypatch)
+    assert a.sp.lcd_packed is True and a.sp.lcd_pipeline == 1
+    a.cfg["lcd"]["pipeline"] = 8
+    a.cfg["lcd"]["packed"] = False
+    a._apply_cfg()
+    assert a.sp.lcd_pipeline == 8 and a.sp.lcd_packed is False
+
+
+def test_bench_module_imports():
+    from spacepilot_tray import lcd_bench
+    assert callable(lcd_bench.run)

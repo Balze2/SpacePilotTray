@@ -28,7 +28,7 @@ def _spacepilot_tray_bridge_start():
 
     HOST = "127.0.0.1"
     PORT = 3241              # muss zu "workbench.port" in %APPDATA%\SpacePilotTray\config.json passen
-    POLL_MS = 300            # Abfrage des aktiven Arbeitsbereichs
+    POLL_MS = 100            # Abfrage des aktiven Arbeitsbereichs (billig: nur ein Funktionsaufruf)
     HEARTBEAT_S = 5          # erneut senden, auch ohne Wechsel (TTL im Tray: 20 s)
 
     if getattr(Gui, "_spacepilot_tray_bridge", None) is not None:

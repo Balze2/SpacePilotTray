@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 – 2026-12-18
+- Faster LCD: packed reports (run-length, report `0x0E`) with an optimal per-row encoding –
+  full frame ~2× faster, status messages (sensitivity, dominant, language) ~3× faster
+- Obsolete frames are aborted: when switching workbenches quickly, the newest one is drawn right away
+- Optional pipelining of display reports (`lcd.pipeline`) and a measuring mode
+  `SpacePilotTray-Konsole.exe --lcd-bench` to find the fastest setting on your device
+- FreeCAD module polls the active workbench every 100 ms (was 300 ms)
+
 ## 0.6.0 – 2026-12-17
 Contributed by [chrimiaut](https://github.com/chrimiaut); review fixes by Claude.
 

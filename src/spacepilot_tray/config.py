@@ -77,6 +77,8 @@ DEFAULTS = {
         "enabled": True,
         "show_labels": True,          # Tastenbeschriftung des aktiven Programms anzeigen
         "import_3dxware": True,       # Beschriftung aus der 3DxWare-Belegung übernehmen
+        "packed": True,               # gepackte Display-Reports (schneller bei Leerflächen)
+        "pipeline": 1,                # >1: so viele Display-Reports gleichzeitig übergeben (siehe --lcd-bench)
         # "2x3": links 1-3 / rechts 4-6, "3x2": oben 1-3 / unten 4-6,
         # "pairs": 1/2 links, 3/4 Mitte, 5/6 rechts (wie die Tasten unter dem Display)
         "layout": "2x3",
@@ -171,6 +173,8 @@ def validate(cfg):
     steps = cfg["speed_steps"]
     if not steps or any(not isinstance(x, (int, float)) or x <= 0 for x in steps):
         raise ConfigError("speed_steps muss positive Prozentwerte enthalten")
+    if not isinstance(cfg["lcd"].get("pipeline"), int) or not 1 <= cfg["lcd"]["pipeline"] <= 64:
+        raise ConfigError("lcd.pipeline muss eine ganze Zahl von 1 bis 64 sein")
     if cfg["language"] not in ("auto", "de", "en"):
         raise ConfigError("language muss 'auto', 'de' oder 'en' sein")
     if cfg["lcd"]["layout"] not in ("2x3", "3x2", "pairs"):

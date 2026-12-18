@@ -115,3 +115,12 @@ def test_map_axes():
     raw = [10, 20, 30, 40, 50, 60]
     assert c.map_axes(raw, [0, 2, 1, 3, 4, 5], [1] * 6) == [10, 30, 20, 40, 50, 60]
     assert c.map_axes(raw, [0, 1, 2, 3, 4, 5], [-1, 1, 1, 1, 1, -1], 0.5) == [-5, 10, 15, 20, 25, -30]
+
+
+def test_lcd_speed_options(tmp_path):
+    cfg = c.load(str(tmp_path / "config.json"))
+    assert cfg["lcd"]["packed"] is True and cfg["lcd"]["pipeline"] == 1
+    p = tmp_path / "bad.json"
+    p.write_text(json.dumps({"lcd": {"pipeline": 0}}), encoding="utf-8")
+    with pytest.raises(c.ConfigError):
+        c.load(str(p))
