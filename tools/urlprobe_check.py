@@ -63,6 +63,15 @@ def main():
     exe, url = sys.argv[1], sys.argv[2]
     marker = "Firefox" if "firefox" in exe.lower() else ("Edge" if "edge" in exe.lower() else "Chrome")
     prof = tempfile.mkdtemp()
+    if marker == "Firefox":                    # Begruessungs-/Nutzungsbedingungs-Dialog unterdruecken
+        with open(os.path.join(prof, "user.js"), "w") as f:
+            for k, v in (("browser.preonboarding.enabled", "false"), ("browser.aboutwelcome.enabled", "false"),
+                         ("trailhead.firstrun.didSeeAboutWelcome", "true"),
+                         ("datareporting.policy.dataSubmissionPolicyBypassNotification", "true"),
+                         ("termsofuse.bypassNotification", "true"),
+                         ("browser.startup.homepage_override.mstone", '"ignore"'),
+                         ("browser.shell.checkDefaultBrowser", "false")):
+                f.write('user_pref("%s", %s);\n' % (k, v))
     args = [exe, "-profile", prof, "-no-remote", url] if marker == "Firefox" else \
         [exe, "--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", url]
     proc = subprocess.Popen(args)
