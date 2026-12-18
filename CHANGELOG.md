@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1 – 2026-12-18
+- Onshape is now also recognized in Firefox: Firefox exposes its address bar as a combo box (not an edit field)
+  to UI Automation. The address is now searched in the browser's own UI only (page content is skipped), and an
+  empty result is retried a few times, because Firefox builds its accessibility tree only after the first request.
+- New CI check `Browser-Adresserkennung`: starts real Firefox, Chrome and Edge on Windows and reads their address
+  bar (`tools/urlprobe_check.py`)
+- Log: no more `comtypes` debug lines in `--verbose`; the detected host (e.g. `cad.onshape.com`) is logged instead
+
 ## 0.8.0 – 2026-12-18
 - Onshape in the browser is recognized: when Chrome, Edge, Firefox, Brave, Opera or Vivaldi is in the foreground
   and its address bar shows `onshape.com` (read via Windows UI Automation) or the window title contains "Onshape",
