@@ -1,0 +1,24 @@
+name: Browser-Adresserkennung
+on:
+  workflow_dispatch:
+  push:
+    paths: ["src/spacepilot_tray/urlprobe.py", "tools/urlprobe_check.py", ".github/workflows/uia-check.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser:
+          - "C:/Program Files/Mozilla Firefox/firefox.exe"
+          - "C:/Program Files/Google/Chrome/Application/chrome.exe"
+          - "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python tools/urlprobe_check.py "${{ matrix.browser }}" https://example.org/
+        timeout-minutes: 3

@@ -22,6 +22,7 @@ def setup_logging(verbose):
     os.makedirs(cfgmod.config_dir(), exist_ok=True)
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
+    logging.getLogger("comtypes").setLevel(logging.WARNING)     # sonst Tausende Zeilen je Abfrage
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     fh = logging.handlers.RotatingFileHandler(os.path.join(cfgmod.config_dir(), "log.txt"),
                                               maxBytes=1_000_000, backupCount=3, encoding="utf-8")
