@@ -7,6 +7,7 @@ uebersprungen), und nur, wenn sich Fenster oder Titel geaendert haben.
 """
 import logging
 import sys
+import time
 
 log = logging.getLogger(__name__)
 
@@ -15,6 +16,10 @@ UIA_DocumentControlTypeId = 50030
 UIA_ValueValuePropertyId = 30045
 MAX_DEPTH = 25
 MAX_NODES = 3000
+# Firefox baut seinen Bedienungshilfen-Baum erst nach der ersten Anfrage auf: ein leeres Ergebnis wird daher
+# einige Male wiederholt, statt es fuer dieses Fenster/diesen Titel festzuhalten.
+RETRY_EMPTY_S = 1.5
+MAX_EMPTY_TRIES = 6
 
 
 def looks_like_url(v):
@@ -34,6 +39,8 @@ class UrlProbe:
         self._failed = sys.platform != "win32"
         self._cache_key = None
         self._cache_val = ""
+        self._cache_time = 0.0
+        self._tries = 0
 
     def _init(self):
         """Im aufrufenden Thread initialisieren (COM ist threadgebunden)."""
@@ -84,8 +91,12 @@ class UrlProbe:
         if self._failed or not hwnd:
             return ""
         key = (int(hwnd), title)
+        now = time.monotonic()
         if key == self._cache_key:
-            return self._cache_val
+            if self._cache_val or self._tries >= MAX_EMPTY_TRIES or now - self._cache_time < RETRY_EMPTY_S:
+                return self._cache_val
+        else:
+            self._tries = 0
         val = ""
         try:
             if self._uia is None:
@@ -100,5 +111,6 @@ class UrlProbe:
             self._failed = True
         except Exception as e:
             log.debug("Adressleiste nicht lesbar: %s", e)
-        self._cache_key, self._cache_val = key, val
+        self._tries += 1
+        self._cache_key, self._cache_val, self._cache_time = key, val, time.monotonic()
         return val

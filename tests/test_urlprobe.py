@@ -28,3 +28,27 @@ def test_uia_initializes_on_windows():
     assert p._uia is not None and p._walker is not None
     import ctypes
     assert isinstance(p.url(ctypes.windll.user32.GetDesktopWindow(), "desktop"), str)
+
+
+def test_empty_result_is_retried_then_cached(monkeypatch):
+    from spacepilot_tray import urlprobe
+    p = UrlProbe()
+    p._failed = False
+    p._uia = type("U", (), {"ElementFromHandle": lambda self, h: object()})()
+    answers = iter([[], [], ["cad.onshape.com/documents/x"]])
+    calls = []
+
+    def fake_values(el):
+        calls.append(1)
+        return next(answers)
+    p._edit_values = fake_values
+    clock = [100.0]
+    monkeypatch.setattr(urlprobe.time, "monotonic", lambda: clock[0])
+    assert p.url(1, "t") == ""
+    assert p.url(1, "t") == "" and len(calls) == 1          # zu frueh: aus dem Speicher
+    clock[0] += 2
+    assert p.url(1, "t") == "" and len(calls) == 2
+    clock[0] += 2
+    assert p.url(1, "t") == "cad.onshape.com/documents/x"
+    clock[0] += 10
+    assert p.url(1, "t") == "cad.onshape.com/documents/x" and len(calls) == 3
