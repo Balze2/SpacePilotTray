@@ -97,13 +97,15 @@ DEFAULTS = {
         "explorer.exe": "Windows",
         "onshape": "Onshape",
     },
-    # Programme im Browser: Ist einer der Browser im Vordergrund und enthaelt der Fenstertitel einen der Texte,
-    # gilt der Schluessel (z. B. "onshape") als aktives Programm - fuer Display, Beschriftung und Tastenkuerzel.
-    # Die 3DxWare-Belegung kommt aus dem Profil mit passendem <SiOpenAppName> (Onshape.xml: "Onshape").
+    # Programme im Browser: Ist einer der Browser im Vordergrund und enthaelt die Adresse (url) oder der
+    # Fenstertitel (title) einen der Texte, gilt der Schluessel (z. B. "onshape") als aktives Programm - fuer
+    # Display, Beschriftung und Tastenkuerzel. Die 3DxWare-Belegung kommt aus dem Profil mit passendem
+    # <SiOpenAppName> (Onshape.xml: "Onshape"). Die Adresse wird per UI Automation aus der Adressleiste gelesen.
     "web_apps": {
         "browsers": ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe"],
+        "read_url": True,
         "apps": {
-            "onshape": ["Onshape", "cad.onshape.com"],
+            "onshape": {"url": ["onshape.com"], "title": ["Onshape"]},
         },
     },
     # Aktiver FreeCAD-Arbeitsbereich: das FreeCAD-Modul "SpacePilotTrayBridge" sendet den Namen per UDP an
@@ -294,16 +296,42 @@ def build_local_table(cfg):
     return {SP1_BUTTONS.index(k): (k, v) for k, v in cfg["button_map"].items() if v in LOCAL_ACTIONS}
 
 
-def detect_app(cfg, exe, title):
-    """Schluessel des aktiven Programms: Browser-Anwendung laut Fenstertitel, sonst der Prozessname."""
-    web = cfg.get("web_apps") or {}
-    if exe and exe in [b.lower() for b in web.get("browsers", [])]:
-        t = (title or "").lower()
-        for key, needles in (web.get("apps") or {}).items():
-            if isinstance(needles, str):
-                needles = [needles]
-            if any(n and n.lower() in t for n in needles):
-                return key.lower()
+def _texts(v):
+    if isinstance(v, str):
+        return [v.lower()] if v else []
+    return [str(x).lower() for x in (v or []) if x]
+
+
+def is_browser(cfg, exe):
+    return bool(exe) and exe.lower() in [b.lower() for b in (cfg.get("web_apps") or {}).get("browsers", [])]
+
+
+def detect_app(cfg, exe, title, url=None):
+    """Schluessel des aktiven Programms: Browser-Anwendung laut Adresse/Fenstertitel, sonst der Prozessname.
+
+    ``url`` ist der Inhalt der Adressleiste oder eine Funktion, die ihn liefert (wird nur aufgerufen, wenn der
+    Titel allein nicht reicht).
+    """
+    if not is_browser(cfg, exe):
+        return exe
+    apps = (cfg.get("web_apps") or {}).get("apps") or {}
+    t = (title or "").lower()
+    specs = {}
+    for key, spec in apps.items():
+        if isinstance(spec, dict):
+            specs[key.lower()] = (_texts(spec.get("title")), _texts(spec.get("url")))
+        else:                                   # alte Form 0.8.0: Liste von Titeltexten
+            specs[key.lower()] = (_texts(spec), [])
+    for key, (titles, _) in specs.items():
+        if any(n in t for n in titles):
+            return key
+    if url is not None and any(urls for _, urls in specs.values()):
+        u = (url() if callable(url) else url) or ""
+        u = u.lower()
+        if u:
+            for key, (_, urls) in specs.items():
+                if any(n in u for n in urls):
+                    return key
     return exe
 
 

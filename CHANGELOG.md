@@ -2,10 +2,14 @@
 
 ## 0.8.0 – 2026-12-18
 - Onshape in the browser is recognized: when Chrome, Edge, Firefox, Brave, Opera or Vivaldi is in the foreground
-  and the window title contains "Onshape", the LCD shows "Onshape" (instead of "chrome"/"firefox") and the labels
-  of buttons 1–6 come from the 3DxWare Onshape profile (`Onshape.xml`, matched by `SiOpenAppName`)
-- New `web_apps` section in `config.json` (`browsers`, `apps`: key → title texts); further browser apps can be added
+  and its address bar shows `onshape.com` (read via Windows UI Automation) or the window title contains "Onshape",
+  the LCD shows "Onshape" instead of "chrome"/"firefox", and the labels of buttons 1–6 come from the 3DxWare
+  Onshape profile (`Onshape.xml`, matched by `SiOpenAppName`). The address is only read when the window or its
+  title changes.
+- New `web_apps` section in `config.json` (`browsers`, `read_url`, `apps`: key → `url`/`title` texts);
+  further browser apps can be added
 - `labels`, `app_names` and `shortcuts` accept such keys (e.g. `"onshape"`) like process names
+- New dependency `comtypes` (Windows only)
 
 ## 0.7.0 – 2026-12-18
 - Faster LCD: packed reports (run-length, report `0x0E`) with an optimal per-row encoding –

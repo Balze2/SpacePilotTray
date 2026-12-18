@@ -93,8 +93,9 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
   `"default"` für alle anderen. Nicht leere Einträge überschreiben die importierte Beschriftung.
   Die Beschriftung ist nur Anzeige – die Funktion legst du in 3DxWare fest.
 - `app_names`: Anzeigename je Prozess für die Kopfzeile
-- `web_apps`: Programme im Browser. Ist einer der `browsers` im Vordergrund und enthält der Fenstertitel einen
-  der Texte unter `apps`, gilt der Schlüssel als aktives Programm (Standard: `"onshape"` bei „Onshape“ im Titel).
+- `web_apps`: Programme im Browser. Ist einer der `browsers` im Vordergrund und enthält die Adresse (`url`, per
+  UI Automation aus der Adressleiste gelesen, abschaltbar mit `read_url`) oder der Fenstertitel (`title`) einen der
+  Texte unter `apps`, gilt der Schlüssel als aktives Programm (Standard: `"onshape"` bei `onshape.com`).
   Display, `labels`, `app_names` und `shortcuts` verwenden dann diesen Schlüssel; die 3DxWare-Belegung kommt aus
   dem Profil mit passendem `SiOpenAppName` (`Onshape.xml`).
 - `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6), `"3x2"` (oben 1–3, unten 4–6) oder `"pairs"`

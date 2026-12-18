@@ -34,13 +34,13 @@ def foreground_exe():
 
 
 def foreground_window():
-    """(Prozessname klein, Fenstertitel) des Vordergrundfensters, sonst (None, "")."""
+    """(Prozessname klein, Fenstertitel, Fensterhandle) des Vordergrundfensters, sonst (None, "", None)."""
     if not IS_WINDOWS:
-        return None, ""
+        return None, "", None
     hwnd = _u32.GetForegroundWindow()
     if not hwnd:
-        return None, ""
-    return _exe_of(hwnd), _title_of(hwnd)
+        return None, "", None
+    return _exe_of(hwnd), _title_of(hwnd), hwnd
 
 
 def _title_of(hwnd):

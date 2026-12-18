@@ -134,3 +134,22 @@ def test_detect_web_app_by_window_title(tmp_path):
     assert c.detect_app(cfg, "freecad.exe", "Onshape-Import - FreeCAD") == "freecad.exe"   # kein Browser
     assert c.detect_app(cfg, None, "") is None
     assert cfg["app_names"]["onshape"] == "Onshape"
+
+
+def test_detect_web_app_by_url(tmp_path):
+    cfg = c.load(str(tmp_path / "config.json"))
+    title = "Federspanner | Part Studio 1 - Google Chrome"      # Onshape-Dokument: "Onshape" fehlt im Titel
+    assert c.detect_app(cfg, "chrome.exe", title) == "chrome.exe"
+    assert c.detect_app(cfg, "chrome.exe", title, "cad.onshape.com/documents/abc/w/def/e/ghi") == "onshape"
+    assert c.detect_app(cfg, "msedge.exe", title, lambda: "https://CAD.Onshape.com/documents") == "onshape"
+    assert c.detect_app(cfg, "chrome.exe", "Wikipedia - Google Chrome", "de.wikipedia.org") == "chrome.exe"
+    calls = []
+    c.detect_app(cfg, "chrome.exe", "Onshape - Google Chrome", lambda: calls.append(1) or "")
+    c.detect_app(cfg, "freecad.exe", "x", lambda: calls.append(1) or "")
+    assert calls == []                      # Titel reicht bzw. kein Browser: Adresse wird nicht gelesen
+
+
+def test_detect_web_app_legacy_list_form(tmp_path):
+    cfg = c.load(str(tmp_path / "config.json"))
+    cfg["web_apps"]["apps"] = {"onshape": ["Onshape"]}
+    assert c.detect_app(cfg, "chrome.exe", "Onshape - Google Chrome") == "onshape"

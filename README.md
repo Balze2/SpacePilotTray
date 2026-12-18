@@ -24,7 +24,7 @@ no extra hardware.
 - **6DoF navigation through the current 3DxWare** – every app that supports a SpaceMouse Pro works
 - **LCD (240×64)** shows connection status and the labels of buttons 1–6 for the application in the
   foreground – **imported automatically from your 3DxWare button configuration** (defaults + your own changes);
-  browser apps such as **Onshape** are recognized by the window title (`web_apps` in `config.json`)
+  browser apps such as **Onshape** are recognized by the browser's address (`web_apps` in `config.json`)
 - **LED ring** follows the driver's LED command
 - **Buttons a SpaceMouse Pro doesn't have** are handled by the app itself:
   `Dom` (dominant axis), `+`/`−` (sensitivity 25 … 300 %), and per-application keyboard shortcuts for `6`, `L`, `Config`

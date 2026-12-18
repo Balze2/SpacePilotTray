@@ -359,11 +359,16 @@ class App:
             log.exception("3DxWare-Konfiguration konnte nicht geladen werden")
 
     def _foreground_loop(self):
+        from .urlprobe import UrlProbe
+        self.url_probe = UrlProbe()
         own = os.path.basename(sys.executable).lower()
         while not self.quitting:
-            exe, title = winutil.foreground_window()
+            exe, title, hwnd = winutil.foreground_window()
             if exe and exe != own:
-                exe = cfgmod.detect_app(self.cfg, exe, title)
+                url = None
+                if self.cfg["web_apps"].get("read_url", True) and cfgmod.is_browser(self.cfg, exe):
+                    url = lambda: self.url_probe.url(hwnd, title)   # noqa: E731
+                exe = cfgmod.detect_app(self.cfg, exe, title, url)
             if exe and exe != own and exe != self.current_exe:
                 self.current_exe = exe
                 log.debug("Aktives Programm: %s (Fenster: %s)", exe, title)
