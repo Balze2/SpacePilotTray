@@ -4,8 +4,10 @@
 - Faster LCD: packed reports (run-length, report `0x0E`) with an optimal per-row encoding –
   full frame ~2× faster, status messages (sensitivity, dominant, language) ~3× faster
 - Obsolete frames are aborted: when switching workbenches quickly, the newest one is drawn right away
-- Optional pipelining of display reports (`lcd.pipeline`) and a measuring mode
-  `SpacePilotTray-Konsole.exe --lcd-bench` to find the fastest setting on your device
+- Measuring mode `SpacePilotTray-Konsole.exe --lcd-bench`; optional pipelining of display reports (`lcd.pipeline`)
+- Measured on a real SP1: each display report takes ~8.2 ms on the device side, so pipelining brings no gain
+  (off by default). Full frame 2.4 s → 1.2 s, switching back to the default labels 0.9 s → 0.64 s; a workbench
+  switch (mostly text) stays at ~0.87 s, close to what the display can do. Packed output verified as pixel-perfect.
 - FreeCAD module polls the active workbench every 100 ms (was 300 ms)
 
 ## 0.6.0 – 2026-12-17

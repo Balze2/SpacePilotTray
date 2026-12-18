@@ -41,8 +41,10 @@ ergibt sich das Standardverhalten (Objekt folgt der Kappe).
 - LCD 240×64, monochrom:
   - Feature 0x0C `[bank 0–7, spalte, 0]` – Schreibposition
   - Feature 0x0D `[7 Spaltenbytes]` – 7 Spalten à 8 Pixel, Bit 0 oben, Position zählt mit
-  - Feature 0x0E – Lauflängenkodierung (bis zu 3 Paare count, pattern), noch nicht genutzt
-  - Vollbild unkomprimiert ≈ 300 Reports ≈ 2,4 s → die App überträgt nur geänderte Spalten
+  - Feature 0x0E `[n1, p1, n2, p2, n3, p3]` – Lauflängenkodierung: Muster p1 n1-mal usw. Mit Nullen auf 8 Byte
+    aufgefüllt; die App verwendet immer drei Paare mit n ≥ 1 (am Gerät geprüft, pixelgenau)
+  - Jeder Feature-Report braucht am Gerät ~8,2 ms (Median), unabhängig von Typ und Übergabe; mehrere gleichzeitig
+    offene Anfragen (Pipeline) bringen nichts. Vollbild ungepackt 296 Reports ≈ 2,4 s, gepackt ≈ 141 Reports ≈ 1,2 s
 - Weitere Feature-Reports (Vendor-Page 0xff00): 0x09/0x0A sehen nach Kalibrierdaten aus – **nicht beschreiben**.
   0x0F schaltet laut Forum das LCD ab; 0x10/0x11 unbekannt.
 
