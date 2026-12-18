@@ -4,6 +4,7 @@ Fehlende Schlüssel werden mit Standardwerten ergänzt, sodass alte Konfiguratio
 nach Updates weiter funktionieren.
 """
 import copy
+import re
 import json
 import os
 import sys
@@ -106,6 +107,18 @@ DEFAULTS = {
         "read_url": True,
         "apps": {
             "onshape": {"url": ["onshape.com"], "title": ["Onshape"]},
+        },
+        # ButtonBank (3DxWare-Belegung je Bereich) aus dem Namen des Onshape-Tabs im Fenstertitel
+        # "Dokument | Part Studio 1 - Google Chrome": Anfang des Tab-Namens -> Bank. Passt keiner, gilt
+        # "default" (umbenannte Tabs sind meist Part Studios). Der Skizzenmodus ist von aussen nicht erkennbar.
+        "banks": {
+            "onshape": {
+                "Part Studio": "Part Studio",
+                "Assembly": "Assembly",
+                "Baugruppe": "Assembly",
+                "Render Studio": "Render Studio",
+                "default": "Part Studio",
+            },
         },
     },
     # Aktiver FreeCAD-Arbeitsbereich: das FreeCAD-Modul "SpacePilotTrayBridge" sendet den Namen per UDP an
@@ -304,6 +317,21 @@ def _texts(v):
 
 def is_browser(cfg, exe):
     return bool(exe) and exe.lower() in [b.lower() for b in (cfg.get("web_apps") or {}).get("browsers", [])]
+
+
+_BROWSER_SUFFIX = re.compile(r"\s+[-\u2013\u2014]\s+[^-\u2013\u2014]*$")
+
+
+def web_bank(cfg, app, title):
+    """ButtonBank einer Browser-Anwendung aus dem Fenstertitel, z. B. 'Part Studio'; sonst None (= Default)."""
+    banks = ((cfg.get("web_apps") or {}).get("banks") or {}).get(app or "")
+    if not banks or not title or " | " not in title:
+        return None                             # z. B. Onshape-Startseite: keine Dokumentansicht
+    tab = _BROWSER_SUFFIX.sub("", title.split(" | ", 1)[1]).strip().lower()
+    for prefix, bank in banks.items():
+        if prefix != "default" and tab.startswith(prefix.lower()):
+            return bank
+    return banks.get("default") or None
 
 
 def detect_app(cfg, exe, title, url=None):

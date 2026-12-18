@@ -43,6 +43,7 @@ class App:
         self.host_state = "host.waiting"
         self.usbip_port = None
         self.current_exe = None
+        self.current_title = ""
         self.current_wb = None             # zuletzt gemeldeter FreeCAD-Arbeitsbereich (z. B. "SketcherWorkbench")
         self._wb_time = 0.0
         self.wb_listener = None
@@ -270,6 +271,9 @@ class App:
     # ---------------- Arbeitsbereich
     def bank_for(self, exe):
         """ButtonBank fuer das Programm im Vordergrund: aktueller Arbeitsbereich oder None (= Default)."""
+        web = cfgmod.web_bank(self.cfg, exe, self.current_title)
+        if web:
+            return web
         wb = self.cfg["workbench"]
         if not wb["enabled"] or not self.current_wb or (exe or "") not in [a.lower() for a in wb["apps"]]:
             return None
@@ -369,11 +373,16 @@ class App:
                 if self.cfg["web_apps"].get("read_url", True) and cfgmod.is_browser(self.cfg, exe):
                     url = lambda: self.url_probe.url(hwnd, title)   # noqa: E731
                 exe = cfgmod.detect_app(self.cfg, exe, title, url)
-            if exe and exe != own and exe != self.current_exe:
-                self.current_exe = exe
-                log.debug("Aktives Programm: %s (Fenster: %s)", exe, title)
-                if self.server.attached:
-                    self.update_display()
+            if exe and exe != own:
+                old_bank = cfgmod.web_bank(self.cfg, self.current_exe, self.current_title)
+                new_bank = cfgmod.web_bank(self.cfg, exe, title)
+                changed = exe != self.current_exe or new_bank != old_bank
+                self.current_title = title
+                if changed:
+                    self.current_exe = exe
+                    log.debug("Aktives Programm: %s, Bank %s (Fenster: %s)", exe, new_bank or "Default", title)
+                    if self.server.attached:
+                        self.update_display()
             time.sleep(0.5)
 
     # ---------------- Tray

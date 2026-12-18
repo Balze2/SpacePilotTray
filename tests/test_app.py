@@ -206,3 +206,16 @@ def test_lcd_options_reach_device(tmp_path, monkeypatch):
 def test_bench_module_imports():
     from spacepilot_tray import lcd_bench
     assert callable(lcd_bench.run)
+
+
+def test_onshape_bank_used_for_labels(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    args = appmod.argparse.Namespace(fake=True, no_tray=True, no_attach=True, verbose=False)
+    a = appmod.App(args)
+    a.current_exe, a.current_title = "onshape", "Teil | Part Studio 1 - Google Chrome"
+    assert a.bank_for("onshape") == "Part Studio"
+    title, labels = a.labels_for("onshape")
+    assert title == "Onshape - Part Studio" and len(labels) == 6
+    a.current_title = "Onshape - Google Chrome"
+    assert a.bank_for("onshape") is None

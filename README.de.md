@@ -97,7 +97,9 @@ Wird beim ersten Start mit Standardwerten angelegt. Fehlende Schlüssel werden e
   UI Automation aus der Adressleiste gelesen, abschaltbar mit `read_url`) oder der Fenstertitel (`title`) einen der
   Texte unter `apps`, gilt der Schlüssel als aktives Programm (Standard: `"onshape"` bei `onshape.com`).
   Display, `labels`, `app_names` und `shortcuts` verwenden dann diesen Schlüssel; die 3DxWare-Belegung kommt aus
-  dem Profil mit passendem `SiOpenAppName` (`Onshape.xml`).
+  dem Profil mit passendem `SiOpenAppName` (`Onshape.xml`). Unter `banks` wird der Anfang des Onshape-Tab-Namens
+  im Fenstertitel einer 3DxWare-Bank zugeordnet (`Part Studio`, `Assembly`/`Baugruppe`, `Render Studio`, sonst
+  `default`); den Skizzenmodus sieht die App nicht, dort gilt die Part-Studio-Belegung.
 - `lcd.layout`: `"2x3"` (links 1–3, rechts 4–6), `"3x2"` (oben 1–3, unten 4–6) oder `"pairs"`
   (1/2 links, 3/4 Mitte, 5/6 rechts – passend zur Lage der Tasten unter dem Display, dafür schmalere Spalten)
 - `usbip`: Pfad zu `usbip.exe` (leer = automatisch), Port, busid, `auto_attach`

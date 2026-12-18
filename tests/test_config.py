@@ -153,3 +153,16 @@ def test_detect_web_app_legacy_list_form(tmp_path):
     cfg = c.load(str(tmp_path / "config.json"))
     cfg["web_apps"]["apps"] = {"onshape": ["Onshape"]}
     assert c.detect_app(cfg, "chrome.exe", "Onshape - Google Chrome") == "onshape"
+
+
+def test_onshape_bank_from_tab_name(tmp_path):
+    cfg = c.load(str(tmp_path / "config.json"))
+    wb = c.web_bank
+    assert wb(cfg, "onshape", "Federspanner fuer Schraubzwinge LC4 | Part Studio 1 - Google Chrome") == "Part Studio"
+    assert wb(cfg, "onshape", "Getriebe | Assembly 2 - Google Chrome") == "Assembly"
+    assert wb(cfg, "onshape", "Getriebe | Baugruppe 1 — Mozilla Firefox") == "Assembly"
+    assert wb(cfg, "onshape", "Lampe | Render Studio 1 - Microsoft Edge") == "Render Studio"
+    assert wb(cfg, "onshape", "Getriebe | Welle - Google Chrome") == "Part Studio"      # umbenannter Tab
+    assert wb(cfg, "onshape", "Onshape - Google Chrome") is None                       # Startseite
+    assert wb(cfg, "freecad.exe", "a | b - FreeCAD") is None
+    assert wb(cfg, None, "") is None

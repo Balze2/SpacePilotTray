@@ -6,7 +6,13 @@
   the LCD shows "Onshape" instead of "chrome"/"firefox", and the labels of buttons 1–6 come from the 3DxWare
   Onshape profile (`Onshape.xml`, matched by `SiOpenAppName`). The address is only read when the window or its
   title changes.
-- New `web_apps` section in `config.json` (`browsers`, `read_url`, `apps`: key → `url`/`title` texts);
+- Onshape's 3DxWare button banks are used like FreeCAD workbenches: the bank follows the Onshape tab type in the
+  window title ("Doc | Part Studio 1 - Google Chrome" → `Part Studio`; also `Assembly`/`Baugruppe`,
+  `Render Studio`; renamed tabs → `Part Studio`), header e.g. `Onshape - Part Studio`. The Onshape profile's
+  `Default` bank is almost empty, so without this the display showed only the general defaults. Sketch mode
+  can't be seen from outside the browser and shows the Part Studio labels.
+- New `web_apps` section in `config.json` (`browsers`, `read_url`, `apps`: key → `url`/`title` texts,
+  `banks`: tab name prefix → bank);
   further browser apps can be added
 - `labels`, `app_names` and `shortcuts` accept such keys (e.g. `"onshape"`) like process names
 - New dependency `comtypes` (Windows only)
