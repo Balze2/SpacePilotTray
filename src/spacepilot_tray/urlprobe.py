@@ -27,7 +27,10 @@ class UrlProbe:
         """Im aufrufenden Thread initialisieren (COM ist threadgebunden)."""
         import comtypes
         import comtypes.client
-        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        try:
+            comtypes.CoInitializeEx(comtypes.COINIT_APARTMENTTHREADED)
+        except OSError:
+            pass                                # Thread ist schon initialisiert (z. B. durch import comtypes)
         mod = comtypes.client.GetModule("UIAutomationCore.dll")
         self._uia = comtypes.client.CreateObject(mod.CUIAutomation, interface=mod.IUIAutomation)
         self._cond = self._uia.CreatePropertyCondition(UIA_ControlTypePropertyId, UIA_EditControlTypeId)
