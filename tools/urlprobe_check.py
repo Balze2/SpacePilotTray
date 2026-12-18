@@ -34,6 +34,31 @@ def windows_of(pids_exe):
     return [(h, t) for h, t in found if pids_exe.lower() in t.lower()]
 
 
+def dump(probe, hwnd):
+    """Oberflaechenbaum ausgeben (Diagnose), Webseiteninhalt ausgelassen."""
+    uia = probe._uia
+    for name, walker in (("Control", uia.ControlViewWalker), ("Raw", uia.RawViewWalker)):
+        print("---", name)
+        stack = [(uia.ElementFromHandle(hwnd), 0)]
+        n = 0
+        while stack and n < 400:
+            el, d = stack.pop()
+            c = walker.GetFirstChildElement(el)
+            kids = []
+            while c and n < 400:
+                n += 1
+                try:
+                    v = c.GetCurrentPropertyValue(30045)
+                except Exception as e:
+                    v = "ERR %s" % e
+                print("%s%d %r id=%r cls=%r val=%r" % ("  " * d, c.CurrentControlType, c.CurrentName,
+                                                       c.CurrentAutomationId, c.CurrentClassName, v), flush=True)
+                if c.CurrentControlType != 50030 and d < 14:
+                    kids.append((c, d + 1))
+                c = walker.GetNextSiblingElement(c)
+            stack.extend(reversed(kids))
+
+
 def main():
     exe, url = sys.argv[1], sys.argv[2]
     marker = "Firefox" if "firefox" in exe.lower() else ("Edge" if "edge" in exe.lower() else "Chrome")
@@ -54,6 +79,8 @@ def main():
                     print("OK", marker)
                     return 0
         print("NICHT GEFUNDEN", marker)
+        for hwnd, title in windows_of(marker)[:1]:
+            dump(probe, hwnd)
         return 1
     finally:
         proc.kill()

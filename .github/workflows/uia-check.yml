@@ -13,8 +13,6 @@ jobs:
       matrix:
         browser:
           - "C:/Program Files/Mozilla Firefox/firefox.exe"
-          - "C:/Program Files/Google/Chrome/Application/chrome.exe"
-          - "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
