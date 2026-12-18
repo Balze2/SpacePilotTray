@@ -2,7 +2,7 @@
 
 Onshape-Dokumente heissen im Fenstertitel nur "Dokument | Part Studio 1 - Google Chrome"; erkennbar sind sie
 sicher erst an der Adresse cad.onshape.com. Chrome, Edge und Firefox stellen ihre Adressleiste ueber
-UI Automation als Eingabefeld bereit. Durchsucht wird nur die Browseroberflaeche (Webseiteninhalt wird
+UI Automation als Eingabefeld (Firefox: Kombinationsfeld) bereit. Durchsucht wird nur die Browseroberflaeche (Webseiteninhalt wird
 uebersprungen), und nur, wenn sich Fenster oder Titel geaendert haben.
 """
 import logging
@@ -12,6 +12,7 @@ import time
 log = logging.getLogger(__name__)
 
 UIA_EditControlTypeId = 50004
+UIA_ComboBoxControlTypeId = 50003          # Firefox: Adressleiste "urlbar-input" ist eine ComboBox
 UIA_DocumentControlTypeId = 50030
 UIA_ValueValuePropertyId = 30045
 MAX_DEPTH = 25
@@ -70,14 +71,14 @@ class UrlProbe:
                     ct = child.CurrentControlType
                 except Exception:
                     ct = 0
-                if ct == UIA_EditControlTypeId:
+                if ct in (UIA_EditControlTypeId, UIA_ComboBoxControlTypeId):
                     try:
                         v = child.GetCurrentPropertyValue(UIA_ValueValuePropertyId)
                     except Exception:
                         v = None
                     if isinstance(v, str) and v:
                         out.append(v)
-                elif ct != UIA_DocumentControlTypeId and depth < MAX_DEPTH:
+                if ct not in (UIA_EditControlTypeId, UIA_DocumentControlTypeId) and depth < MAX_DEPTH:
                     kids.append((child, depth + 1))
                 try:
                     child = self._walker.GetNextSiblingElement(child)
